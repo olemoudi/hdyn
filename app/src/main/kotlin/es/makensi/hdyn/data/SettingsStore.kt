@@ -1,0 +1,61 @@
+package es.makensi.hdyn.data
+
+import es.makensi.hdyn.diag.DiagLog
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+
+/**
+ * Settings that change behaviour. Additive by construction: a new field has a default and old
+ * files ignore it; secrets never live here (see [SecretsStore]).
+ */
+@Serializable
+data class Settings(
+    val trackingPaused: Boolean = false,
+    /** Opt-in: download public transport stops (OpenStreetMap, by ~5 km tiles) to tell bus from car. */
+    val transitStops: Boolean = false,
+    /** Owner/name of the user's private repository for the encrypted backup. */
+    val backupRepo: String = "",
+    val backupPath: String = "hdyn/knowledge.hdyn",
+    val autoBackup: Boolean = true,
+    val lastBackupAt: Long = 0,
+    val lastBackupHash: String = "",
+    val lastBackupError: String? = null,
+    val notifyTripEnd: Boolean = true,
+    /** Minutes of GPS a day before the service falls back to Wi-Fi/cell positions. */
+    val gpsBudgetMin: Int = 90,
+    val dismissedInsights: Set<String> = emptySet(),
+    val introDone: Boolean = false,
+) {
+    /** What a backup carries: no device state, no backup bookkeeping. */
+    fun forBackup() = copy(trackingPaused = false, lastBackupAt = 0, lastBackupHash = "", lastBackupError = null, introDone = false)
+}
+
+class SettingsStore(private val file: File) {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
+    private val mutex = Mutex()
+    private val _flow = MutableStateFlow(load())
+    val flow: StateFlow<Settings> = _flow
+    val value: Settings get() = _flow.value
+
+    private fun load(): Settings = runCatching {
+        if (file.exists()) json.decodeFromString(Settings.serializer(), file.readText()) else Settings()
+    }.getOrElse {
+        DiagLog.w("Settings", "unreadable settings replaced by defaults: ${it.javaClass.simpleName}")
+        Settings()
+    }
+
+    suspend fun update(f: (Settings) -> Settings) = mutex.withLock {
+        val next = f(_flow.value)
+        if (next == _flow.value) return@withLock
+        writeTextDurably(file, json.encodeToString(Settings.serializer(), next))
+        _flow.value = next
+    }
+
+    fun encode(s: Settings) = json.encodeToJsonElement(Settings.serializer(), s)
+    fun decode(e: kotlinx.serialization.json.JsonElement) = json.decodeFromJsonElement(Settings.serializer(), e)
+}

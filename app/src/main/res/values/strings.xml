@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">HDYN</string>
+    <string name="ch_tracking">Measuring trips</string>
+    <string name="ch_tracking_desc">Shown only while a trip is being measured</string>
+    <string name="ch_trips">Finished trips</string>
+    <string name="ch_trips_desc">A quiet note when a trip ends</string>
+    <string name="notif_measuring">Measuring a trip</string>
+    <string name="notif_checking">Checking whether you are on the move</string>
+    <plurals name="notif_trip_minutes">
+        <item quantity="one">Trip: %1$d min · %2$s</item>
+        <item quantity="other">Trip: %1$d min · %2$s</item>
+    </plurals>
+    <string name="notif_trip_text">Tap to see it or correct how you travelled</string>
+    <string name="mode_walk">on foot</string>
+    <string name="mode_bike">by bike</string>
+    <string name="mode_car">by car</string>
+    <string name="mode_transit">public transport</string>
+    <string name="mode_wait">waiting</string>
+</resources>

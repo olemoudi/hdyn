@@ -1,0 +1,15 @@
+.gradle/
+build/
+**/build/
+local.properties
+.kotlin/
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing material lives in ~/.hdyn-signing, never in the repo
+*.jks
+*.keystore
+keystore.properties

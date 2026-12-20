@@ -1,0 +1,85 @@
+package es.makensi.hdyn.tracking
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import es.makensi.hdyn.MainActivity
+import es.makensi.hdyn.R
+import es.makensi.hdyn.core.model.Mode
+import es.makensi.hdyn.core.model.Trip
+import es.makensi.hdyn.diag.DiagLog
+
+object TripNotifications {
+    const val ID_TRACKING = 41
+    private const val ID_TRIP = 42
+    private const val CH_TRACKING = "tracking"
+    private const val CH_TRIPS = "trips"
+
+    fun channels(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH_TRACKING, ctx.getString(R.string.ch_tracking), NotificationManager.IMPORTANCE_LOW).apply {
+            description = ctx.getString(R.string.ch_tracking_desc); setShowBadge(false)
+        })
+        nm.createNotificationChannel(NotificationChannel(CH_TRIPS, ctx.getString(R.string.ch_trips), NotificationManager.IMPORTANCE_LOW).apply {
+            description = ctx.getString(R.string.ch_trips_desc); setShowBadge(false)
+        })
+    }
+
+    private fun open(ctx: Context) = PendingIntent.getActivity(
+        ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    fun tracking(ctx: Context, measuring: Boolean, since: Long): Notification =
+        NotificationCompat.Builder(ctx, CH_TRACKING)
+            .setSmallIcon(R.drawable.ic_stat_hdyn)
+            .setContentTitle(ctx.getString(if (measuring) R.string.notif_measuring else R.string.notif_checking))
+            .setWhen(if (since > 0) since else System.currentTimeMillis())
+            .setUsesChronometer(measuring)
+            .setOngoing(true)
+            .setSilent(true)
+            .setContentIntent(open(ctx))
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+
+    fun update(ctx: Context, n: Notification) {
+        if (!canPost(ctx)) return
+        @Suppress("MissingPermission")
+        NotificationManagerCompat.from(ctx).notify(ID_TRACKING, n)
+    }
+
+    fun ended(ctx: Context, t: Trip) {
+        if (!canPost(ctx)) { DiagLog.i("Notify", "trip notification suppressed: no permission"); return }
+        val min = (t.durationS + 30) / 60
+        val mode = ctx.getString(modeLabel(t.effectiveMode))
+        val n = NotificationCompat.Builder(ctx, CH_TRIPS)
+            .setSmallIcon(R.drawable.ic_stat_hdyn)
+            .setContentTitle(ctx.resources.getQuantityString(R.plurals.notif_trip_minutes, min, min, mode))
+            .setContentText(ctx.getString(R.string.notif_trip_text))
+            .setAutoCancel(true)
+            .setSilent(true)
+            .setContentIntent(open(ctx))
+            .build()
+        @Suppress("MissingPermission")
+        NotificationManagerCompat.from(ctx).notify(ID_TRIP, n)
+    }
+
+    private fun canPost(ctx: Context) =
+        android.os.Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun modeLabel(m: Mode): Int = when (m) {
+        Mode.WALK -> R.string.mode_walk
+        Mode.BIKE -> R.string.mode_bike
+        Mode.CAR, Mode.VEHICLE -> R.string.mode_car
+        Mode.TRANSIT -> R.string.mode_transit
+        Mode.WAIT -> R.string.mode_wait
+    }
+}

@@ -1,0 +1,111 @@
+package es.makensi.hdyn.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import es.makensi.hdyn.R
+import es.makensi.hdyn.ui.home.HomeScreen
+import es.makensi.hdyn.ui.places.PlacesScreen
+import es.makensi.hdyn.ui.routes.RouteDetailScreen
+import es.makensi.hdyn.ui.routes.TripsScreen
+import es.makensi.hdyn.ui.settings.SettingsScreen
+import es.makensi.hdyn.ui.theme.Motion
+import es.makensi.hdyn.ui.trip.TripDetailScreen
+
+enum class Tab { HOME, TRIPS, PLACES, SETTINGS }
+
+/** Detail screens over the tabs; a plain stack, popped by back. */
+sealed interface Detail {
+    data class TripD(val id: String) : Detail
+    data class RouteD(val from: String, val to: String) : Detail
+    data object Diagnostics : Detail
+}
+
+class Nav {
+    val stack = mutableStateListOf<Detail>()
+    fun open(d: Detail) { stack += d }
+    fun back() { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
+}
+
+@Composable
+fun HdynRoot() {
+    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    val nav = remember { Nav() }
+    BackHandler(enabled = nav.stack.isNotEmpty()) { nav.back() }
+    BackHandler(enabled = nav.stack.isEmpty() && tab != Tab.HOME) { tab = Tab.HOME }
+
+    val top = nav.stack.lastOrNull()
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        // Detail screens bring their own TopAppBar, which already pads for the status bar.
+        contentWindowInsets = if (top == null) ScaffoldDefaults.contentWindowInsets else WindowInsets.navigationBars,
+        bottomBar = {
+            if (top == null) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    item(Tab.HOME, tab, Icons.Outlined.Home, R.string.tab_home) { tab = it }
+                    item(Tab.TRIPS, tab, Icons.Outlined.Route, R.string.tab_trips) { tab = it }
+                    item(Tab.PLACES, tab, Icons.Outlined.Place, R.string.tab_places) { tab = it }
+                    item(Tab.SETTINGS, tab, Icons.Outlined.Settings, R.string.tab_settings) { tab = it }
+                }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            AnimatedContent(
+                targetState = top ?: tab,
+                transitionSpec = { fadeIn(Motion.standard()) togetherWith fadeOut(Motion.standard()) },
+                label = "screen",
+            ) { target ->
+                when (target) {
+                    Tab.HOME -> HomeScreen(nav)
+                    Tab.TRIPS -> TripsScreen(nav)
+                    Tab.PLACES -> PlacesScreen()
+                    Tab.SETTINGS -> SettingsScreen(nav)
+                    is Detail.TripD -> TripDetailScreen(target.id, onBack = nav::back)
+                    is Detail.RouteD -> RouteDetailScreen(target.from, target.to, nav)
+                    Detail.Diagnostics -> es.makensi.hdyn.ui.settings.DiagnosticsRoute(onBack = nav::back)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.item(
+    t: Tab, current: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, label: Int, onSelect: (Tab) -> Unit,
+) {
+    NavigationBarItem(
+        selected = t == current,
+        onClick = { onSelect(t) },
+        icon = { Icon(icon, contentDescription = null) },
+        label = { Text(stringResource(label)) },
+    )
+}

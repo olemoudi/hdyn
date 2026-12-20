@@ -1,0 +1,194 @@
+package es.makensi.hdyn.ui.components
+
+import android.text.format.DateFormat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import es.makensi.hdyn.R
+import es.makensi.hdyn.core.model.Mode
+import es.makensi.hdyn.core.model.Place
+import es.makensi.hdyn.core.model.PlaceKind
+import es.makensi.hdyn.ui.theme.Hdyn
+import es.makensi.hdyn.ui.theme.Spacing
+import es.makensi.hdyn.ui.theme.modeIcon
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+// ── Formatting ───────────────────────────────────────────────────────────────
+
+/** "23 min", "1 h 05 min". */
+@Composable
+fun duration(seconds: Long): String {
+    val min = ((seconds + 30) / 60).coerceAtLeast(0)
+    return if (min < 60) stringResource(R.string.fmt_min, min.toInt())
+    else stringResource(R.string.fmt_h_min, (min / 60).toInt(), (min % 60).toInt())
+}
+
+@Composable
+fun duration(seconds: Int) = duration(seconds.toLong())
+
+/** Signed difference, "4 min". */
+@Composable
+fun deltaText(seconds: Int) = duration(kotlin.math.abs(seconds).toLong())
+
+@Composable
+fun distance(m: Int): String =
+    if (m < 1000) stringResource(R.string.fmt_m, m) else stringResource(R.string.fmt_km, m / 1000.0)
+
+/** Hour of the day in the device's 12/24-hour preference. */
+@Composable
+fun clock(epochMs: Long): String {
+    val ctx = LocalContext.current
+    val pattern = if (DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm a"
+    return DateTimeFormatter.ofPattern(pattern).format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
+}
+
+fun clockOfMinute(minute: Int, is24: Boolean): String =
+    if (is24) "%02d:%02d".format(minute / 60, minute % 60)
+    else java.time.LocalTime.of(minute / 60 % 24, minute % 60).format(DateTimeFormatter.ofPattern("h:mm a"))
+
+fun dayLabel(epochMs: Long): String =
+    DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
+
+fun shortDate(epochMs: Long): String =
+    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
+
+@Composable
+fun modeName(m: Mode): String = stringResource(
+    when (m) {
+        Mode.WALK -> R.string.mode_walk
+        Mode.BIKE -> R.string.mode_bike
+        Mode.CAR, Mode.VEHICLE -> R.string.mode_car
+        Mode.TRANSIT -> R.string.mode_transit
+        Mode.WAIT -> R.string.mode_wait
+    },
+)
+
+/** A place as the user knows it: their name, its kind, or "Place 7". */
+@Composable
+fun placeName(p: Place?): String {
+    if (p == null) return stringResource(R.string.place_unknown)
+    p.name?.takeIf { it.isNotBlank() }?.let { return it }
+    if (p.anchor) when (p.kind) {
+        PlaceKind.HOME -> return stringResource(R.string.kind_home)
+        PlaceKind.WORK -> return stringResource(R.string.kind_work)
+        PlaceKind.OTHER -> Unit
+    }
+    return stringResource(R.string.place_n, p.id.removePrefix("p").toIntOrNull() ?: 0)
+}
+
+// ── Building blocks ──────────────────────────────────────────────────────────
+
+@Composable
+fun HCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    val shape = RoundedCornerShape(Spacing.cardRadius)
+    if (onClick != null) {
+        Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors) {
+            Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s), content = content)
+        }
+    } else {
+        Card(modifier = modifier.fillMaxWidth(), shape = shape, colors = colors) {
+            Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s), content = content)
+        }
+    }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(top = Spacing.l, bottom = Spacing.s),
+    )
+}
+
+@Composable
+fun ModeBadge(mode: Mode, modifier: Modifier = Modifier, size: Int = 36) {
+    val c = Hdyn.modes.of(mode)
+    Box(
+        modifier.size(size.dp).clip(CircleShape).background(c.copy(alpha = 0.18f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(modeIcon(mode), contentDescription = modeName(mode), tint = c, modifier = Modifier.size((size * 0.6).dp))
+    }
+}
+
+@Composable
+fun EmptyState(icon: ImageVector, title: String, body: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = Spacing.xxl, horizontal = Spacing.l),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.s),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = Spacing.touch).clickable { onChange(!checked) }.padding(vertical = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Spacer(Modifier.width(Spacing.m))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+fun InfoRow(title: String, value: String, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun ConfirmDialog(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}

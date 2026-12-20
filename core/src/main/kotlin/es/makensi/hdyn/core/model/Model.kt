@@ -1,0 +1,146 @@
+package es.makensi.hdyn.core.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** One position from the phone. [t] epoch ms; [accM] horizontal accuracy (68 %); [speedMps] if the provider gave one. */
+@Serializable
+data class Fix(
+    val t: Long,
+    val lat: Double,
+    val lon: Double,
+    val accM: Float,
+    val speedMps: Float? = null,
+)
+
+/** What Android's activity recognition said (transition API, enter events only matter). */
+@Serializable
+enum class Activity { STILL, WALKING, RUNNING, ON_BICYCLE, IN_VEHICLE }
+
+@Serializable
+data class ActivityEvent(val t: Long, val activity: Activity, val enter: Boolean = true)
+
+/** How a trip, or a leg of it, was travelled. Serial names are frozen: they are on disk and in backups. */
+@Serializable
+enum class Mode {
+    @SerialName("walk") WALK,
+    @SerialName("bike") BIKE,
+    @SerialName("car") CAR,
+    @SerialName("transit") TRANSIT,
+    /** A vehicle leg not yet told apart (only inside the classifier). */
+    @SerialName("vehicle") VEHICLE,
+    /** Standing still between legs: waiting for the bus, at a platform. */
+    @SerialName("wait") WAIT,
+}
+
+@Serializable
+data class Leg(
+    val mode: Mode,
+    /** Seconds since the trip's start. */
+    val fromS: Int,
+    val toS: Int,
+    val distanceM: Int,
+    /** Seconds of the leg crossed without fixes at vehicle speed (tunnels). */
+    val gapS: Int = 0,
+    /** Stops of the vehicle with transit-stop data around them, and how many were at a stop. */
+    val stopsKnown: Int = 0,
+    val stopsNear: Int = 0,
+) {
+    val durationS: Int get() = toS - fromS
+    val isVehicle: Boolean get() = mode == Mode.VEHICLE || mode == Mode.CAR || mode == Mode.TRANSIT
+}
+
+/** Why the classifier chose a mode, shown to the user ("why do you think it was the bus?"). Frozen names. */
+@Serializable
+enum class Reason {
+    @SerialName("speed_walk") WALK_SPEED,
+    @SerialName("speed_bike") BIKE_SPEED,
+    @SerialName("activity_vehicle") ACTIVITY_VEHICLE,
+    @SerialName("activity_bike") ACTIVITY_BIKE,
+    @SerialName("waited_before_vehicle") WAITED_BEFORE_VEHICLE,
+    @SerialName("underground_gaps") UNDERGROUND_GAPS,
+    @SerialName("transfer") TRANSFER,
+    @SerialName("long_walk_to_vehicle") LONG_WALK_TO_VEHICLE,
+    @SerialName("vehicle_from_door") VEHICLE_FROM_DOOR,
+    @SerialName("stops_at_transit") STOPS_AT_TRANSIT,
+    @SerialName("stops_off_transit") STOPS_OFF_TRANSIT,
+    @SerialName("learned_from_route") LEARNED_FROM_ROUTE,
+}
+
+@Serializable
+data class Trip(
+    val id: String,
+    /** Epoch ms. */
+    val start: Long,
+    val end: Long,
+    /** How sure the start is: the phone may have noticed the departure late (seconds). */
+    val startUncertaintyS: Int = 0,
+    val fromLat: Double,
+    val fromLon: Double,
+    val toLat: Double,
+    val toLon: Double,
+    val fromPlace: String? = null,
+    val toPlace: String? = null,
+    val distanceM: Int,
+    /** [es.makensi.hdyn.core.geo.TrackCodec] text of the simplified track. */
+    val track: String,
+    val legs: List<Leg>,
+    val mode: Mode,
+    val reasons: List<Reason> = emptyList(),
+    /** What the user said it was; beats [mode] everywhere. */
+    val modeByUser: Mode? = null,
+    /** The user threw it out of the statistics (a detour, a mistake). */
+    val excluded: Boolean = false,
+    /** Minutes stopped at an unknown spot in the middle (merged short stays). */
+    val stopsS: Int = 0,
+) {
+    val durationS: Int get() = ((end - start) / 1000).toInt()
+    val effectiveMode: Mode get() = modeByUser ?: mode
+}
+
+@Serializable
+enum class PlaceKind {
+    @SerialName("home") HOME,
+    @SerialName("work") WORK,
+    @SerialName("other") OTHER,
+}
+
+/**
+ * A place: set by the user (an anchor) or learnt from stays. Stays are summarised, never kept
+ * one by one: visit count, time spent and when (hour-of-week histogram, 168 buckets, minutes).
+ */
+@Serializable
+data class Place(
+    val id: String,
+    val lat: Double,
+    val lon: Double,
+    val radiusM: Int = 120,
+    val name: String? = null,
+    val kind: PlaceKind = PlaceKind.OTHER,
+    /** Set (or confirmed) by the user: never moved or merged by learning. */
+    val anchor: Boolean = false,
+    val visits: Int = 0,
+    val stayMinutes: Long = 0,
+    val firstSeen: Long = 0,
+    val lastSeen: Long = 0,
+    /** Minutes present per hour of week (Monday 00h = 0), capped; empty until learnt. */
+    val hourOfWeek: List<Int> = emptyList(),
+    /** The user said this is not a place (a traffic jam, a friend's sofa once). */
+    val ignored: Boolean = false,
+)
+
+/**
+ * Everything HDYN has learnt, in one compact file: the thing that is backed up.
+ * Raw positions are never kept beyond the trip in progress.
+ */
+@Serializable
+data class Knowledge(
+    val version: Int = VERSION,
+    val places: List<Place> = emptyList(),
+    val trips: List<Trip> = emptyList(),
+    /** User's names for route variants, keyed by [es.makensi.hdyn.core.analysis.Variant.key]. */
+    val variantNames: Map<String, String> = emptyMap(),
+    val nextPlaceNumber: Int = 1,
+) {
+    companion object { const val VERSION = 1 }
+}

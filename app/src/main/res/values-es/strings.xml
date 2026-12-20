@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ch_tracking">Midiendo trayectos</string>
+    <string name="ch_tracking_desc">Solo aparece mientras se mide un trayecto</string>
+    <string name="ch_trips">Trayectos terminados</string>
+    <string name="ch_trips_desc">Un aviso discreto al acabar un trayecto</string>
+    <string name="notif_measuring">Midiendo un trayecto</string>
+    <string name="notif_checking">Comprobando si te estás moviendo</string>
+    <plurals name="notif_trip_minutes">
+        <item quantity="one">Trayecto: %1$d min · %2$s</item>
+        <item quantity="many">Trayecto: %1$d min · %2$s</item>
+        <item quantity="other">Trayecto: %1$d min · %2$s</item>
+    </plurals>
+    <string name="notif_trip_text">Toca para verlo o corregir cómo fuiste</string>
+    <string name="mode_walk">a pie</string>
+    <string name="mode_bike">en bici</string>
+    <string name="mode_car">en coche</string>
+    <string name="mode_transit">transporte público</string>
+    <string name="mode_wait">esperando</string>
+</resources>
