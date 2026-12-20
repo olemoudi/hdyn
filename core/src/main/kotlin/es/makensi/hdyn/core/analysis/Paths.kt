@@ -31,7 +31,8 @@ object Paths {
     }
 
     fun jaccard(a: Set<Long>, b: Set<Long>): Double {
-        if (a.isEmpty() && b.isEmpty()) return 1.0
+        // No track is no evidence (an old trip compacted to its times): never "the same way".
+        if (a.isEmpty() || b.isEmpty()) return 0.0
         val inter = a.count { it in b }
         return inter.toDouble() / (a.size + b.size - inter)
     }

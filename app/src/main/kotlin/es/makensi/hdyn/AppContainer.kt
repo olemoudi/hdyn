@@ -13,13 +13,20 @@ import es.makensi.hdyn.core.analysis.Summaries
 import es.makensi.hdyn.core.analysis.Summary
 import es.makensi.hdyn.core.analysis.TripFilter
 import es.makensi.hdyn.core.detect.Phase
+import es.makensi.hdyn.core.battery.BatteryCost
 import es.makensi.hdyn.core.model.Knowledge
 import es.makensi.hdyn.core.model.KnowledgeOps
 import es.makensi.hdyn.core.model.Mode
 import es.makensi.hdyn.core.model.Place
+import es.makensi.hdyn.core.store.Retention
 import es.makensi.hdyn.data.KnowledgeRepo
 import es.makensi.hdyn.data.SecretsStore
 import es.makensi.hdyn.data.SettingsStore
+import es.makensi.hdyn.ui.InsightText
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.launch
+import es.makensi.hdyn.data.SharedPoints
 import es.makensi.hdyn.diag.DiagLog
 import es.makensi.hdyn.diag.DiagSection
 import es.makensi.hdyn.net.Http
@@ -30,6 +37,7 @@ import es.makensi.hdyn.tracking.OneShotFix
 import es.makensi.hdyn.tracking.Permissions
 import es.makensi.hdyn.tracking.Tracker
 import es.makensi.hdyn.tracking.TrackingService
+import es.makensi.hdyn.tracking.TripNotifications
 import es.makensi.hdyn.tracking.WatchdogWorker
 import es.makensi.hdyn.transit.StopsRepo
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -39,6 +47,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.io.File
 import java.time.ZoneId
@@ -63,13 +73,41 @@ class AppContainer(val app: Application) {
     val tracker = Tracker(app, knowledge, settings, stops)
     val backupRemote = BackupRemote(Http.client, token = { secrets.githubToken() })
     val backup = BackupManager(knowledge, settings, secrets, backupRemote)
+    val sharedPoints = SharedPoints(scope)
     val zone: ZoneId get() = ZoneId.systemDefault()
 
-    val analysis: StateFlow<Analysis> = combine(knowledge.flow, settings.flow) { k, s ->
+    // Only the settings analysis reads: other settings writes (backup times, notified insights) must not redo it.
+    val analysis: StateFlow<Analysis> = combine(knowledge.flow, settings.flow.map { it.dismissedInsights }.distinctUntilChanged()) { k, dismissed ->
         val routes = Routes.of(k, zone)
         val now = System.currentTimeMillis()
-        Analysis(k, routes, Insights.of(k, routes, zone, s.dismissedInsights, now), Summaries.weekly(k, zone, now), ready = true)
+        Analysis(k, routes, Insights.of(k, routes, zone, dismissed, now), Summaries.weekly(k, zone, now), ready = true)
     }.stateIn(scope, SharingStarted.Eagerly, Analysis())
+
+    init {
+        // Analysis is recomputed when the knowledge changes (a trip ended): the moment something new can appear.
+        scope.launch { analysis.collect { if (it.ready) tellNewInsight(it.insights) } }
+    }
+
+    /**
+     * "Hey, did you notice?" — the most important insight not told yet, as one silent notification, at most
+     * one a day; the rest wait on Home (and for the next days). Not while the app is open: it is on screen.
+     */
+    private suspend fun tellNewInsight(insights: List<Insight>) {
+        val s = settings.value
+        if (!s.notifyInsights || insights.isEmpty()) return
+        val fresh = insights.firstOrNull { it.id !in s.notifiedInsights } ?: return
+        val today = java.time.LocalDate.now().toString()
+        val visible = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        if (!visible && s.lastInsightNotifyDay == today) return
+        val posted = !visible && InsightText.of(app, fresh).let { (title, body) -> TripNotifications.insight(app, title, body, fresh.positive) }
+        DiagLog.i("Insights", "new ${fresh.id.substringBefore(':')} ${if (posted) "notified" else if (visible) "shown in app" else "not notified (no permission)"}")
+        settings.update {
+            it.copy(
+                notifiedInsights = (it.notifiedInsights + insights.filter { visible }.map { i -> i.id } + fresh.id).distinct().takeLast(300),
+                lastInsightNotifyDay = if (posted) today else it.lastInsightNotifyDay,
+            )
+        }
+    }
 
     /** A route recomputed with a filter (route screen chips). */
     fun route(fromId: String, toId: String, filter: TripFilter): Route? {
@@ -94,6 +132,7 @@ class AppContainer(val app: Application) {
 
     /** The app came to the screen: one cheap position so "where am I" is current (never GPS). */
     suspend fun onAppShown() {
+        ledger.sample("shown")
         if (settings.value.trackingPaused || !Permissions.canTrack(app)) return
         if (tracker.state.value.phase == Phase.MOVING) return
         val fix = OneShotFix.get(app, allowGps = true, maxCacheAgeMs = 2 * 60_000L)
@@ -134,6 +173,24 @@ class AppContainer(val app: Application) {
     suspend fun validateUpdatesToken(token: String): Boolean =
         es.makensi.hdyn.update.PrivateRepoSource(Http.client, token = { token }).validate(token)
 
+    /**
+     * Once a day (from the watchdog, already awake): thin old tracks and forget places seen once long ago,
+     * so the knowledge file stays small for years ([Retention]). Logs sizes, never content.
+     */
+    suspend fun maintain() {
+        val prefs = app.getSharedPreferences("maintenance", Context.MODE_PRIVATE)
+        val today = java.time.LocalDate.now().toString()
+        if (prefs.getString("compactedOn", null) == today) return
+        knowledge.ensureLoaded()
+        val before = knowledge.value
+        val sizeBefore = knowledge.sizeBytes()
+        val after = knowledge.update { Retention.compact(it, System.currentTimeMillis(), zone) }
+        if (after !== before) {
+            DiagLog.i("Maintain", "compacted ${sizeBefore / 1024} KB → ${knowledge.sizeBytes() / 1024} KB places ${before.places.size}→${after.places.size}")
+        }
+        prefs.edit().putString("compactedOn", today).apply()
+    }
+
     fun newPlaceId(): String = KnowledgeOps.newPlaceId(knowledge.value)
 
     // ── Diagnostics ────────────────────────────────────────────────────────────
@@ -155,8 +212,17 @@ class AppContainer(val app: Application) {
             "permissions fine=${Permissions.fine(app)} background=${Permissions.background(app)} activity=${Permissions.activity(app)} batteryExempt=${Permissions.batteryExempt(app)} locationOn=${Permissions.locationOn(app)}" +
                 if (!Permissions.canTrack(app)) " — CANNOT TRACK" else "",
         )
-        val battery = ledger.lastDays(7).map { d -> "${d.date} gps=${d.gpsS / 60}min net=${d.netS / 60}min probes=${d.probes}" } +
-            "budget gps=${st.gpsBudgetMin}min/day"
+        val sum = ledger.summary()
+        val today = ledger.day()
+        val battery = listOfNotNull(
+            "HDYN ~${BatteryCost.fmt(sum.avgPct)}%/day avg over ${sum.days} days, max ${BatteryCost.fmt(sum.maxPct)}% on ${sum.maxDay ?: "-"}" +
+                ", today ${BatteryCost.fmt(sum.todayPct)}% (estimated, unplugged only)",
+            sum.phonePctPerDay?.let { "phone ${BatteryCost.fmt(it)}%/day off the charger (${sum.observedH.toInt()} h observed)" }
+                ?: "phone drain: under 6 h of unplugged samples yet",
+            "level ${st.power} budget ${st.gpsBudgetMin} min; today gps ${today.gpsS / 60} min (+${ledger.gpsPluggedS() / 60} on charger) net ${today.netS / 60} min probes ${today.probes}" +
+                "; capacity ${ledger.capacityMah().toInt()} mAh ${if (ledger.capacityMeasured()) "measured" else "assumed"}" +
+                if (today.gpsS / 60 >= st.gpsBudgetMin) " — GPS BUDGET SPENT" else "",
+        )
         val data = listOf(
             "trips=${k.trips.size} excluded=${k.trips.count { it.excluded }} byUser=${k.trips.count { it.modeByUser != null }} file=${knowledge.sizeBytes()}B",
             "modes " + k.trips.groupingBy { it.effectiveMode }.eachCount().entries.joinToString { "${it.key}=${it.value}" },
@@ -164,10 +230,11 @@ class AppContainer(val app: Application) {
             "routes=${analysis.value.routes.size} insights=${analysis.value.insights.size} dismissed=${st.dismissedInsights.size}",
             "last trips: " + k.trips.takeLast(5).joinToString { "${it.id.takeLast(6)} ${it.durationS / 60}m ${it.mode} doubt=${it.startUncertaintyS}s" },
             "transit stops opt-in=${st.transitStops} tiles=${stops.tileCount()}",
+            "map tiles opt-in=${st.mapTiles}",
             "backup repo=${if (st.backupRepo.isBlank()) "unset" else "set"} auto=${st.autoBackup} last=${age(st.lastBackupAt)} error=${st.lastBackupError ?: "-"}" +
                 " token=${!secrets.githubToken().isNullOrBlank()} passphrase=${!secrets.backupPassphrase().isNullOrBlank()}",
         )
-        return listOf(DiagSection("Tracking", tracking), DiagSection("Battery (last 7 days)", battery), DiagSection("Data", data))
+        return listOf(DiagSection("Tracking", tracking), DiagSection("Battery (last 14 days)", battery), DiagSection("Data", data))
     }
 
     fun scheduleBackground() {

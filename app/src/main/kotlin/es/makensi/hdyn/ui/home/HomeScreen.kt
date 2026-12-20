@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,8 +56,10 @@ import es.makensi.hdyn.core.model.Mode
 import es.makensi.hdyn.core.model.PlaceKind
 import es.makensi.hdyn.core.places.Places
 import es.makensi.hdyn.tracking.BatteryLedger
+import es.makensi.hdyn.core.battery.BatteryCost
 import es.makensi.hdyn.ui.Detail
 import es.makensi.hdyn.ui.Nav
+import es.makensi.hdyn.ui.InsightText
 import es.makensi.hdyn.ui.components.EmptyState
 import es.makensi.hdyn.ui.components.HCard
 import es.makensi.hdyn.ui.components.SectionTitle
@@ -166,8 +169,7 @@ private fun StatusCard() {
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
         Text(
-            stringResource(R.string.status_battery, gpsMin, budget, (today.netS / 60).toInt()) + " · " +
-                pluralStringResource(R.plurals.status_probes, today.probes, today.probes),
+            stringResource(R.string.status_battery, BatteryCost.fmt(BatteryCost.estimatePct(today, c.ledger.capacityMah())), gpsMin, budget),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -185,11 +187,18 @@ private fun InsightCard(i: Insight, nav: Nav) {
         is Insight.DepartureTime -> Detail.RouteD(i.route.from.id, i.route.to.id)
         is Insight.SlowDay -> Detail.RouteD(i.route.from.id, i.route.to.id)
         is Insight.Trend -> Detail.RouteD(i.route.from.id, i.route.to.id)
+        is Insight.AlreadyBest -> Detail.RouteD(i.route.from.id, i.route.to.id)
+        is Insight.GoodTiming -> Detail.RouteD(i.d.route.from.id, i.d.route.to.id)
         is Insight.PlaceGuess -> null
     }
     HCard(onClick = routeTarget?.let { t -> { nav.open(t) } }) {
         Row(verticalAlignment = Alignment.Top) {
-            Icon(Icons.Outlined.Lightbulb, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 2.dp).size(20.dp))
+            // Good news gets its own mark: a well done is not advice.
+            Icon(
+                if (i.positive) Icons.Outlined.Celebration else Icons.Outlined.Lightbulb, contentDescription = null,
+                tint = if (i.positive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(top = 2.dp).size(20.dp),
+            )
             Spacer(Modifier.size(Spacing.m))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 val (title, body) = insightText(i)
@@ -213,52 +222,7 @@ private fun InsightCard(i: Insight, nav: Nav) {
 }
 
 @Composable
-private fun insightText(i: Insight): Pair<String, String> {
-    val ctx = LocalContext.current
-    val is24 = android.text.format.DateFormat.is24HourFormat(ctx)
-    return when (i) {
-        is Insight.FasterVariant -> {
-            val route = stringResource(R.string.route_from_to, placeName(i.route.from), placeName(i.route.to))
-            stringResource(R.string.ins_faster_title, variantName(i.c.faster)) to
-                stringResource(
-                    R.string.ins_faster_body, route, variantName(i.c.faster), deltaText(i.c.medianDeltaS),
-                    variantName(i.c.slower), (i.c.probability * 10).toInt().coerceIn(1, 10),
-                )
-        }
-        is Insight.DepartureTime -> {
-            val route = stringResource(R.string.route_from_to, placeName(i.route.from), placeName(i.route.to))
-            val time = clockOfMinute(i.splitMinute, is24)
-            if (i.earlierIsFaster) {
-                stringResource(R.string.ins_depart_early_title, time) to
-                    stringResource(R.string.ins_depart_early_body, route, variantName(i.variant), time, deltaText(i.deltaS), i.nEarly, i.nLate)
-            } else {
-                stringResource(R.string.ins_depart_late_title, time) to
-                    stringResource(R.string.ins_depart_late_body, route, variantName(i.variant), time, deltaText(i.deltaS), i.nLate, i.nEarly)
-            }
-        }
-        is Insight.SlowDay -> {
-            val route = stringResource(R.string.route_from_to, placeName(i.route.from), placeName(i.route.to))
-            val day = i.day.getDisplayName(TextStyle.FULL, Locale.getDefault())
-            stringResource(R.string.ins_slowday_title, day) to
-                stringResource(R.string.ins_slowday_body, route, variantName(i.variant), day, deltaText(i.deltaS), i.n)
-        }
-        is Insight.Trend -> {
-            val route = stringResource(R.string.route_from_to, placeName(i.route.from), placeName(i.route.to))
-            if (i.deltaS > 0) {
-                stringResource(R.string.ins_trend_up_title, route) to
-                    stringResource(R.string.ins_trend_up_body, variantName(i.variant), deltaText(i.deltaS), i.recentN, i.beforeN)
-            } else {
-                stringResource(R.string.ins_trend_down_title, route) to
-                    stringResource(R.string.ins_trend_down_body, variantName(i.variant), deltaText(i.deltaS), i.recentN, i.beforeN)
-            }
-        }
-        is Insight.PlaceGuess -> {
-            val kind = stringResource(if (i.kind == PlaceKind.HOME) R.string.kind_home_lower else R.string.kind_work_lower)
-            stringResource(R.string.ins_guess_title, placeName(i.place), kind) to
-                stringResource(if (i.kind == PlaceKind.HOME) R.string.ins_guess_home_body else R.string.ins_guess_work_body, i.place.visits)
-        }
-    }
-}
+private fun insightText(i: Insight): Pair<String, String> = InsightText.of(LocalContext.current, i)
 
 private val MODE_ORDER = listOf(Mode.WALK, Mode.BIKE, Mode.TRANSIT, Mode.CAR, Mode.WAIT)
 

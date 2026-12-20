@@ -9,7 +9,10 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
 ## Principles (the owner's words set them, 2026-12-20)
 - **Privacy first: nothing goes to any cloud.** Network is only: GitHub (update checks; the user's own
   encrypted backup in a private repo they configure) and, opt-in, OpenStreetMap Overpass for transit stops
-  by ~5 km tiles. Never add analytics, crash upload, map tiles or geocoding that sends positions.
+  by ~5 km tiles; opt-in, OpenStreetMap map tiles in the place picker (the areas looked at, after a consent
+  screen; the owner chose this 2026-12-20). On the user's explicit action only: address search through the
+  platform geocoder (the typed text) and following a shared map short link's redirects. Never add analytics,
+  crash upload, or anything that sends the phone's position or tracks.
 - **Automatic**: the user never starts/stops a trip. Detection from movement patterns only.
 - **An analyst of every movement** within a **very discreet daily battery budget**: keep every trip (also
   loops and trips between occasional places), learn places without being told, look for medium/long-term
@@ -38,8 +41,11 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
 - `Knowledge` is the backup: fields are additive with defaults; `@SerialName`s of Mode/Reason/PlaceKind are
   frozen (on disk and in backups). Bump `Knowledge.VERSION` only with a migration; a newer file is refused.
 - Battery: nothing polls at rest (geofence + activity transitions + 30-min watchdog). GPS only in
-  `TrackingService` TRACK mode, inside the daily GPS budget (`Settings.gpsBudgetMin`), accounted in
-  `BatteryLedger`. Any new background work must state its cost and show in diagnostics.
+  `TrackingService` TRACK mode, inside the daily GPS budget of the user's `PowerLevel` (off the charger),
+  accounted in `BatteryLedger` and shown as an estimated % of battery (`BatteryCost`, see architecture).
+  Any new background work must state its cost and show in diagnostics.
+- Long-term: everything must stay bounded for years (`Retention`, `BackupSplit`, capped caches). New data
+  that grows with time needs a retention rule and a test in `RetentionTest` or alongside.
 - Around anything that suspends use `runCatchingCancellable`; files the app keeps through `writeDurably`.
 - Low-memory PC: one Gradle build at a time; prefer `--offline`. Visual checks in dark mode.
 - Secrets (GitHub token, backup passphrase) only in `SecretsStore`; never in logs, backups or the repo.

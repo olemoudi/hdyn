@@ -22,12 +22,14 @@ import java.util.concurrent.TimeUnit
 class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val c = applicationContext.container
+        c.ledger.sample("watchdog") // already awake: the level sample costs nothing extra
         if (c.settings.value.trackingPaused || !Permissions.canTrack(applicationContext)) return Result.success()
         Fences.rearmIfStale(applicationContext)
         ActivityWatch.ensure(applicationContext)
         val fix = OneShotFix.get(applicationContext)
         if (fix != null) c.tracker.onFixes(listOf(fix), "watchdog") else DiagLog.i("Watchdog", "no position")
         c.tracker.onTick(System.currentTimeMillis())
+        if (c.tracker.state.value.phase != Phase.MOVING) c.maintain() // at rest only: never compete with a trip
         if (c.tracker.state.value.phase == Phase.MOVING && !TrackingService.running) {
             DiagLog.i("Watchdog", "moving without the service: starting it")
             TrackingService.start(applicationContext, TrackingService.Mode.TRACK, "watchdog")

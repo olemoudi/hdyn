@@ -1,5 +1,10 @@
 package es.makensi.hdyn.ui.settings
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.res.pluralStringResource
+import es.makensi.hdyn.core.battery.BatteryCost
+import es.makensi.hdyn.core.battery.PowerLevel
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -21,13 +26,11 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +71,6 @@ fun SettingsScreen(nav: Nav) {
     val c = ctx.container
     val scope = rememberCoroutineScope()
     val s by c.settings.flow.collectAsState()
-    var budget by remember(s.gpsBudgetMin) { mutableFloatStateOf(s.gpsBudgetMin.toFloat()) }
     var confirmDemo by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l)) {
@@ -77,13 +79,30 @@ fun SettingsScreen(nav: Nav) {
         SectionTitle(stringResource(R.string.set_tracking))
         HCard {
             SwitchRow(stringResource(R.string.set_paused), stringResource(R.string.set_paused_sub), s.trackingPaused) { v -> scope.launch { c.setPaused(v) } }
-            Text(stringResource(R.string.set_budget, budget.toInt()), style = MaterialTheme.typography.bodyLarge)
-            Slider(
-                value = budget, onValueChange = { budget = it }, valueRange = 30f..180f, steps = 9,
-                onValueChangeFinished = { scope.launch { c.settings.update { it.copy(gpsBudgetMin = budget.toInt()) } } },
-            )
-            Text(stringResource(R.string.set_budget_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.set_power), style = MaterialTheme.typography.bodyLarge)
+            val capacity = remember { c.ledger.capacityMah() }
+            for (level in PowerLevel.entries) {
+                val (name, what) = when (level) {
+                    PowerLevel.LOW -> R.string.power_low to R.string.power_low_sub
+                    PowerLevel.MEDIUM -> R.string.power_medium to R.string.power_medium_sub
+                    PowerLevel.HIGH -> R.string.power_high to R.string.power_high_sub
+                }
+                Row(
+                    Modifier.fillMaxWidth().selectable(selected = s.power == level, role = androidx.compose.ui.semantics.Role.RadioButton) {
+                        scope.launch { c.settings.update { it.copy(power = level) } }
+                    }.padding(vertical = Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = s.power == level, onClick = null)
+                    Column(Modifier.padding(start = Spacing.s)) {
+                        Text(stringResource(R.string.power_line, stringResource(name), BatteryCost.fmt(BatteryCost.worstDayPct(level, capacity))), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(what, level.gpsBudgetMin), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Text(stringResource(R.string.set_power_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SwitchRow(stringResource(R.string.set_notify), stringResource(R.string.set_notify_sub), s.notifyTripEnd) { v -> scope.launch { c.settings.update { it.copy(notifyTripEnd = v) } } }
+            SwitchRow(stringResource(R.string.set_notify_insights), stringResource(R.string.set_notify_insights_sub), s.notifyInsights) { v -> scope.launch { c.settings.update { it.copy(notifyInsights = v) } } }
         }
 
         SectionTitle(stringResource(R.string.set_permissions))
@@ -95,6 +114,16 @@ fun SettingsScreen(nav: Nav) {
                 scope.launch { c.settings.update { it.copy(transitStops = v) } }
             }
             Text(stringResource(R.string.set_transit_tiles, c.stops.tileCount()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        SectionTitle(stringResource(R.string.set_map))
+        HCard {
+            SwitchRow(stringResource(R.string.set_map_switch), stringResource(R.string.set_map_sub), s.mapTiles) { v ->
+                scope.launch {
+                    c.settings.update { it.copy(mapTiles = v) }
+                    if (!v) withContext(Dispatchers.IO) { java.io.File(ctx.cacheDir, "osmdroid").deleteRecursively() }
+                }
+            }
         }
 
         SectionTitle(stringResource(R.string.set_backup))
@@ -176,12 +205,21 @@ private fun PermissionsCard() {
             }
         }
         Text(stringResource(R.string.set_ledger_title), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = Spacing.s))
-        val days = remember(tick) { c.ledger.lastDays(7) }
-        for (d in days) {
-            InfoRow(
-                d.date.toString(),
-                stringResource(R.string.set_ledger_row, (d.gpsS / 60).toInt(), (d.netS / 60).toInt(), d.probes),
-            )
+        val sum = remember(tick) { c.ledger.summary() }
+        val today = remember(tick) { c.ledger.day() }
+        if (sum.days == 0) {
+            Text(stringResource(R.string.set_ledger_nodata), style = MaterialTheme.typography.bodyMedium)
+        } else {
+            Text(stringResource(R.string.set_ledger_avg, BatteryCost.fmt(sum.avgPct)), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Text(pluralStringResource(R.plurals.set_ledger_days, sum.days, sum.days), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            sum.maxDay?.let { d ->
+                val day = d.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMM", java.util.Locale.getDefault()))
+                Text(stringResource(R.string.set_ledger_max, BatteryCost.fmt(sum.maxPct), day), style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(stringResource(R.string.set_ledger_today, BatteryCost.fmt(sum.todayPct), (today.gpsS / 60).toInt(), c.settings.value.gpsBudgetMin), style = MaterialTheme.typography.bodyMedium)
+            sum.phonePctPerDay?.let {
+                Text(stringResource(R.string.set_ledger_phone, BatteryCost.fmt(it), sum.observedH.toInt()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         Text(stringResource(R.string.set_ledger_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

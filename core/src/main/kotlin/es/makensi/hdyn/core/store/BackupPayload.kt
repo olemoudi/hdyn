@@ -15,6 +15,8 @@ data class BackupPayload(
     val appVersion: String,
     val knowledge: Knowledge,
     val settings: JsonElement? = null,
+    /** Closed years whose trips are in separate archive files next to this one ([BackupSplit]). */
+    val archives: List<Int> = emptyList(),
 ) {
     fun encode(): ByteArray = KnowledgeCodec.gzip(KnowledgeCodec.json.encodeToString(serializer(), this).toByteArray(Charsets.UTF_8))
 

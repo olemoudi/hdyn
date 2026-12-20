@@ -24,6 +24,10 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import es.makensi.hdyn.container
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +63,9 @@ class Nav {
 fun HdynRoot() {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     val nav = remember { Nav() }
+    // A point shared into HDYN is handled by the Places screen: go there.
+    val shared by LocalContext.current.container.sharedPoints.flow.collectAsState()
+    LaunchedEffect(shared) { if (shared != null) { nav.stack.clear(); tab = Tab.PLACES } }
     BackHandler(enabled = nav.stack.isNotEmpty()) { nav.back() }
     BackHandler(enabled = nav.stack.isEmpty() && tab != Tab.HOME) { tab = Tab.HOME }
 

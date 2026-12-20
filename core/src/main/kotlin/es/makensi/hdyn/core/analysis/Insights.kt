@@ -13,6 +13,8 @@ sealed interface Insight {
     val id: String
     /** Bigger first. Roughly seconds saved per trip, so different kinds compare. */
     val weight: Int
+    /** Good news (a "well done"), not something to change. */
+    val positive: Boolean get() = false
 
     data class FasterVariant(val route: Route, val c: Comparison) : Insight {
         override val id = "faster:${route.key}:${c.faster.key}:${c.slower.key}"
@@ -43,6 +45,24 @@ sealed interface Insight {
     data class Trend(val route: Route, val variant: Variant, val deltaS: Int, val recentN: Int, val beforeN: Int, val probability: Double) : Insight {
         override val id = "trend:${route.key}:${variant.key}:${if (deltaS > 0) "up" else "down"}"
         override val weight = kotlin.math.abs(deltaS)
+        override val positive get() = deltaS < 0
+    }
+
+    /**
+     * Well done: of the ways measured for [route], the one the user already takes lately ([c].faster) is
+     * consistently the quickest — by [c].medianDeltaS over the next best.
+     */
+    data class AlreadyBest(val route: Route, val c: Comparison, val recentShare: Double) : Insight {
+        override val id = "best:${route.key}:${c.faster.key}"
+        override val weight = c.medianDeltaS / 2
+        override val positive get() = true
+    }
+
+    /** Well done: there is a clearly better time to leave, and the user already leaves then. */
+    data class GoodTiming(val d: DepartureTime, val recentShare: Double) : Insight {
+        override val id = "goodtiming:${d.route.key}:${d.variant.key}:${d.splitMinute / 15}"
+        override val weight = d.deltaS / 2
+        override val positive get() = true
     }
 
     data class PlaceGuess(val place: Place, val kind: PlaceKind) : Insight {
@@ -59,6 +79,11 @@ object Insights {
     const val RECENT_DAYS = 28
     const val BEFORE_DAYS = 84
 
+    /** "Lately" for habits: the last [HABIT_TRIPS] timed trips (at least [HABIT_MIN]), [HABIT_SHARE] of them. */
+    const val HABIT_TRIPS = 8
+    const val HABIT_MIN = 5
+    const val HABIT_SHARE = 0.7
+
     fun of(k: Knowledge, routes: List<Route>, zone: ZoneId, dismissed: Set<String> = emptySet(), now: Long? = null): List<Insight> {
         val out = ArrayList<Insight>()
         for (p in k.places) {
@@ -66,18 +91,35 @@ object Insights {
             out += Insight.PlaceGuess(p, kind)
         }
         for (r in routes) {
-            // One card per route: the clearest win of its fastest way (the others are on the route screen).
-            r.comparisons.filter { it.consistent }.groupBy { it.faster.key }.values
-                .map { wins -> wins.maxBy { it.medianDeltaS } }
-                .maxByOrNull { it.medianDeltaS }
-                ?.let { out += Insight.FasterVariant(r, it) }
+            // One card per route: the clearest win of its fastest way (the others are on the route screen) —
+            // or, when that way is already the habit, a well done instead of advice already followed.
+            fastestWin(r)?.let { win ->
+                val share = recentShare(r.variants.flatMap { it.timed }) { it in win.faster.timed }
+                out += if (share != null && share >= HABIT_SHARE) Insight.AlreadyBest(r, win, share) else Insight.FasterVariant(r, win)
+            }
             for (v in r.variants) {
-                departure(r, v, zone)?.let(out::add)
+                departure(r, v, zone)?.let { d ->
+                    val share = recentShare(v.timed) { t -> (minuteOfDay(t.start, zone) < d.splitMinute) == d.earlierIsFaster }
+                    out += if (share != null && share >= HABIT_SHARE) Insight.GoodTiming(d, share) else d
+                }
                 slowDay(r, v, zone)?.let(out::add)
                 if (now != null) trend(r, v, now)?.let(out::add)
             }
         }
         return out.filter { it.id !in dismissed }.sortedByDescending { it.weight }
+    }
+
+    /** The route's fastest way: its widest consistent win, or null when nothing is clearly faster. */
+    fun fastestWin(r: Route): Comparison? =
+        r.comparisons.filter { it.consistent }.groupBy { it.faster.key }.values
+            .map { wins -> wins.maxBy { it.medianDeltaS } }
+            .maxByOrNull { it.medianDeltaS }
+
+    /** Share of the latest timed trips that match [p]; null with too few trips to call it a habit. */
+    fun recentShare(trips: List<es.makensi.hdyn.core.model.Trip>, p: (es.makensi.hdyn.core.model.Trip) -> Boolean): Double? {
+        val last = trips.sortedByDescending { it.start }.take(HABIT_TRIPS)
+        if (last.size < HABIT_MIN) return null
+        return last.count(p).toDouble() / last.size
     }
 
     /**

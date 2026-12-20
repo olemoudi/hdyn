@@ -1,6 +1,5 @@
 package es.makensi.hdyn.ui.places
 
-import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -16,6 +16,14 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -44,15 +52,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.google.android.gms.location.CurrentLocationRequest
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
 import es.makensi.hdyn.R
 import es.makensi.hdyn.container
 import es.makensi.hdyn.core.model.Place
 import es.makensi.hdyn.core.model.PlaceKind
 import es.makensi.hdyn.core.places.Places
+import es.makensi.hdyn.data.SharedPoint
 import es.makensi.hdyn.tracking.Permissions
 import es.makensi.hdyn.ui.components.ConfirmDialog
 import es.makensi.hdyn.ui.components.EmptyState
@@ -61,9 +66,6 @@ import es.makensi.hdyn.ui.components.SectionTitle
 import es.makensi.hdyn.ui.components.placeName
 import es.makensi.hdyn.ui.theme.Spacing
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
 
 private fun kindIcon(p: Place): ImageVector = when {
     p.anchor && p.kind == PlaceKind.HOME -> Icons.Outlined.Home
@@ -73,6 +75,9 @@ private fun kindIcon(p: Place): ImageVector = when {
 
 /** Edit target: an existing place or a new anchor at a position. */
 private data class Editing(val place: Place, val isNew: Boolean)
+
+/** The map is open for [draft]; [backToDialog]: it was opened from the place dialog, so cancelling returns there. */
+private data class Picking(val draft: Place, val isNew: Boolean, val backToDialog: Boolean)
 
 @Composable
 fun PlacesScreen() {
@@ -88,6 +93,21 @@ fun PlacesScreen() {
     var editing by remember { mutableStateOf<Editing?>(null) }
     var locating by remember { mutableStateOf(false) }
     var locateFailed by remember { mutableStateOf(false) }
+    var addMenu by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<Picking?>(null) }
+    var pasting by remember { mutableStateOf(false) }
+    val shared by c.sharedPoints.flow.collectAsState()
+
+    fun newAnchor(lat: Double, lon: Double, radiusM: Int = 150, name: String? = null) =
+        Place(id = c.newPlaceId(), lat = lat, lon = lon, radiusM = radiusM, anchor = true, name = name)
+
+    // A point shared from another app (or pasted): straight into a new anchor's dialog.
+    LaunchedEffect(shared) {
+        val p = shared as? SharedPoint.Found ?: return@LaunchedEffect
+        picking = null
+        editing = Editing(newAnchor(p.lat, p.lon, name = p.label), isNew = true)
+        c.sharedPoints.consume()
+    }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -113,23 +133,83 @@ fun PlacesScreen() {
             }
             item { Spacer(Modifier.height(96.dp)) }
         }
-        ExtendedFloatingActionButton(
-            onClick = {
-                if (!Permissions.fine(ctx)) { locateFailed = true; return@ExtendedFloatingActionButton }
-                locating = true
-                scope.launch {
-                    val loc = currentLocation(ctx)
-                    locating = false
-                    if (loc == null) locateFailed = true
-                    else editing = Editing(Place(id = c.newPlaceId(), lat = loc.first, lon = loc.second, radiusM = 150, anchor = true), isNew = true)
-                }
+        Box(Modifier.align(Alignment.BottomEnd).padding(Spacing.l)) {
+            ExtendedFloatingActionButton(
+                onClick = { addMenu = true },
+                icon = { if (locating) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.height(20.dp)) else Icon(Icons.Outlined.Add, null) },
+                text = { Text(stringResource(if (locating) R.string.places_locating else R.string.places_add)) },
+            )
+            DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.places_add_here)) },
+                    leadingIcon = { Icon(Icons.Outlined.MyLocation, null) },
+                    enabled = !locating,
+                    onClick = {
+                        addMenu = false
+                        if (!Permissions.fine(ctx)) { locateFailed = true; return@DropdownMenuItem }
+                        locating = true
+                        scope.launch {
+                            val loc = currentLocation(ctx)
+                            locating = false
+                            if (loc == null) locateFailed = true else editing = Editing(newAnchor(loc.first, loc.second), isNew = true)
+                        }
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.places_add_map)) },
+                    leadingIcon = { Icon(Icons.Outlined.Map, null) },
+                    onClick = { addMenu = false; picking = Picking(newAnchor(0.0, 0.0), isNew = true, backToDialog = false) },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.places_add_paste)) },
+                    leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) },
+                    onClick = { addMenu = false; pasting = true },
+                )
+                HorizontalDivider()
+                Text(
+                    stringResource(R.string.places_share_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s).widthIn(max = 260.dp),
+                )
+            }
+        }
+    }
+    editing?.let { e ->
+        PlaceDialog(e.place, e.isNew, onDismiss = { editing = null }, onOpenMap = { draft ->
+            editing = null
+            picking = Picking(draft, e.isNew, backToDialog = true)
+        })
+    }
+    picking?.let { pk ->
+        val isSet = !(pk.draft.lat == 0.0 && pk.draft.lon == 0.0)
+        PlacePicker(
+            initial = if (isSet) PickedPoint(pk.draft.lat, pk.draft.lon, pk.draft.radiusM) else null,
+            others = places.filter { it.id != pk.draft.id }.map { MapPlace(it.lat, it.lon, it.radiusM, it.anchor) },
+            onPicked = { pt ->
+                picking = null
+                editing = Editing(pk.draft.copy(lat = pt.lat, lon = pt.lon, radiusM = pt.radiusM), pk.isNew)
             },
-            icon = { Icon(Icons.Outlined.Add, null) },
-            text = { Text(stringResource(if (locating) R.string.places_locating else R.string.places_add_here)) },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.l),
+            onDismiss = {
+                picking = null
+                if (pk.backToDialog) editing = Editing(pk.draft, pk.isNew)
+            },
         )
     }
-    editing?.let { e -> PlaceDialog(e.place, e.isNew, onDismiss = { editing = null }) }
+    if (pasting) PasteDialog(onDismiss = { pasting = false }, onSubmit = { text -> pasting = false; c.sharedPoints.accept(text, "paste") })
+    when (val sp = shared) {
+        SharedPoint.Resolving -> AlertDialog(
+            onDismissRequest = { c.sharedPoints.consume() },
+            text = { Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.height(20.dp)); Text(stringResource(R.string.shared_resolving))
+            } },
+            confirmButton = { TextButton(onClick = { c.sharedPoints.consume() }) { Text(stringResource(R.string.cancel)) } },
+        )
+        is SharedPoint.Failed -> AlertDialog(
+            onDismissRequest = { c.sharedPoints.consume() },
+            text = { Text(stringResource(if (sp.unreachable) R.string.shared_unreachable else R.string.shared_failed)) },
+            confirmButton = { TextButton(onClick = { c.sharedPoints.consume() }) { Text(stringResource(R.string.ok)) } },
+        )
+        else -> Unit
+    }
     if (locateFailed) {
         AlertDialog(
             onDismissRequest = { locateFailed = false },
@@ -183,7 +263,7 @@ private fun habit(p: Place): String? {
 }
 
 @Composable
-private fun PlaceDialog(p: Place, isNew: Boolean, onDismiss: () -> Unit) {
+private fun PlaceDialog(p: Place, isNew: Boolean, onDismiss: () -> Unit, onOpenMap: (Place) -> Unit) {
     val c = LocalContext.current.container
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(p.name ?: "") }
@@ -206,6 +286,10 @@ private fun PlaceDialog(p: Place, isNew: Boolean, onDismiss: () -> Unit) {
                 }
                 Text(stringResource(R.string.place_radius, radius.toInt()), style = MaterialTheme.typography.bodyMedium)
                 Slider(value = radius, onValueChange = { radius = it }, valueRange = 80f..400f, steps = 15)
+                OutlinedButton(onClick = { onOpenMap(p.copy(name = name.trim().ifBlank { null }, kind = kind, radiusM = radius.toInt())) }) {
+                    Icon(Icons.Outlined.Map, null, modifier = Modifier.padding(end = Spacing.s))
+                    Text(stringResource(R.string.place_on_map))
+                }
                 if (!isNew) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         if (!p.anchor) OutlinedButton(onClick = { scope.launch { c.updatePlace(p.copy(ignored = true)) }; onDismiss() }) { Text(stringResource(R.string.place_ignore)) }
@@ -231,19 +315,21 @@ private fun PlaceDialog(p: Place, isNew: Boolean, onDismiss: () -> Unit) {
     }
 }
 
-/** One precise fix for "use my current location"; null after 20 s or without permission. */
-@SuppressLint("MissingPermission")
-private suspend fun currentLocation(ctx: android.content.Context): Pair<Double, Double>? {
-    val fused = LocationServices.getFusedLocationProviderClient(ctx)
-    val cts = CancellationTokenSource()
-    val req = CurrentLocationRequest.Builder().setPriority(Priority.PRIORITY_HIGH_ACCURACY).setDurationMillis(20_000).setMaxUpdateAgeMillis(60_000).build()
-    return withTimeoutOrNull(22_000) {
-        suspendCancellableCoroutine { k ->
-            fused.getCurrentLocation(req, cts.token).addOnCompleteListener { t ->
-                val l = if (t.isSuccessful) t.result else null
-                k.resume(l?.let { it.latitude to it.longitude })
+/** A link or coordinates typed or pasted by hand; the same reader as "Share → HDYN". */
+@Composable
+private fun PasteDialog(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var text by remember { mutableStateOf(clipboard.getText()?.text?.takeIf { es.makensi.hdyn.core.geo.GeoLinks.parse(it) != es.makensi.hdyn.core.geo.GeoLinks.Nothing }?.take(500) ?: "") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.paste_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                OutlinedTextField(value = text, onValueChange = { text = it.take(500) }, label = { Text(stringResource(R.string.paste_label)) }, maxLines = 4)
+                Text(stringResource(R.string.places_share_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            k.invokeOnCancellation { cts.cancel() }
-        }
-    }
+        },
+        confirmButton = { Button(onClick = { onSubmit(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.paste_go)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }

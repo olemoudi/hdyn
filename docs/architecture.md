@@ -41,16 +41,56 @@ Anchors (user) and learnt places (every trip end creates or joins one; centre dr
 learnt place is "known" from 2 visits. Stays fill a 168-bucket hour-of-week histogram; from it HDYN guesses
 home (nights) and work (weekday hours) and asks once.
 
+Adding an anchor: where the phone is (one fix), on the map, or from text. **Text** — "Share → HDYN" from any
+map app (`ACTION_SEND`), a `geo:` link (`ACTION_VIEW`), or pasted — goes through `core/geo/GeoLinks`
+(geo URIs, Google/OSM/Apple URLs, bare decimals; Google's `!3d!4d` place beats its `@` camera). A short
+link (`maps.app.goo.gl`) is resolved by `net/ShortLinks`, reading `Location` headers hop by hop, never a
+page. **The map** (`ui/places/OsmMap` + `PlacePicker`, after rwilco's) is osmdroid with OSM tiles,
+opt-in (`Settings.mapTiles`, asked on first open; turning it off deletes the tile cache in `cacheDir`),
+inverted on the dark scheme; tap to pin, radius circle, other places faint, blue dot, address search via
+the platform `Geocoder`. Logs say which path was used, never the point or the text.
+
 ## Analysis
 - Routes = trips between two known places; variants = mode family + path (Jaccard of ~250 m cells ≥ 0.45).
 - Head-to-head between variants on **trips that left within ±15 min on the same kind of day** (otherwise all
   pairs): P(faster) and the median difference. "Consistent" = P ≥ 0.75 and ≥ 1 min. Matching matters: a
   route used mostly at rush hour looks slower than it is.
+- Routes look at the last 2 years (`Routes.HORIZON_DAYS`) and only at trips that still have a track.
 - Insights: faster variant, best departure time split, slow weekday, trend (last 28 days vs the 84 before),
   place guesses. Weekly summary: time moving by mode vs the 8-week average.
+- **Well done** (`Insight.positive`): when the advice is already followed it turns into congratulations —
+  `AlreadyBest` (≥ 70 % of the route's last 8 timed trips go by its consistently fastest way, replacing the
+  `FasterVariant` advice), `GoodTiming` (the same for the better departure time), and a trend that got faster.
+- "Did you notice?" notification: analysis is recomputed when the knowledge changes (a trip ended); the most
+  important insight not told yet goes out as one silent notification, at most one a day, never while the app
+  is open (`AppContainer.tellNewInsight`, `Settings.notifiedInsights`).
+
+## Battery
+The user picks Low / Medium / High (`PowerLevel`: 20 / 45 / 90 min of GPS a day off the charger); each shows
+the most a day can cost. Android gives no per-app drain, so HDYN's share is an **estimate**
+(`core/battery/BatteryCost`: GPS 60 mA, Wi-Fi/cell 8 mA, 0.15 mAh a probe, 1 mAh/day at rest, over the
+capacity read from the charge counter) — deliberately on the high side. Next to it, the **measured** whole-
+phone drain from level samples taken when HDYN is awake anyway (watchdog, service, app shown); a drop counts
+only between two unplugged samples < 3 h apart with the level not rising (`DrainSampler`). Time on the
+charger counts for nothing (GPS minutes there do not touch the budget). Settings and diagnostics show the
+average %/day, the maximum and its day, today, and the phone's drain.
+
+## Long-term: bounded for years
+- **Tracks thin with age** (`store/Retention`, daily from the watchdog at rest): ~12 m for 60 days, 40 m
+  this year and last, 100 m from 2 calendar years back, no track from 4 back (the trip, its times, places,
+  mode, legs and distance stay). Route analysis compares 250 m cells, so thinning changes no variant
+  (`RetentionTest`). Learnt places seen once and not for 180 days are forgotten; at most 400 learnt places.
+  Anchors and "not a place" are never touched. Measured: ~145 B per simulated trip gzipped; real tracks
+  ~3× that while fine, a fraction once thinned.
+- **Backup in pieces** (`store/BackupSplit`): the main file holds places, settings and this year's trips;
+  each closed year is `knowledge-YYYY.hdyn`, uploaded when it changes (at most weekly, except a year never
+  uploaded). Every upload stays in the repo's history and ciphertext does not delta-compress, so this keeps
+  the growth to roughly the current year's size per day instead of everything (worst case ~100 MB a year).
+- Caches: transit stops ≤ 120 tiles (refetched after a year), map tiles ≤ 40 MB, diagnostic log 2×256 KB,
+  battery ledger 14 days, notified insight ids ≤ 300.
 
 ## Data
-`knowledge.hdyn` (gzipped JSON, defaults omitted; ~500 B per trip) is everything learnt and the backup.
+`knowledge.hdyn` (gzipped JSON, defaults omitted) is everything learnt and the backup.
 `detector.json` (small, rewritten each step), `journal.jsonl` (the trip in progress, append-only, deleted at
 the end). Backup: `HDYN|v1|salt|iv|AES-256-GCM(gzip(BackupPayload))`, key PBKDF2-SHA256 600k from the user's
 passphrase; uploaded with the GitHub contents API to the user's private repo (public repos are refused).

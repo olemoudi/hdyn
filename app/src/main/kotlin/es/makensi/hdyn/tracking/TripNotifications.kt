@@ -22,6 +22,8 @@ object TripNotifications {
     private const val ID_TRIP = 42
     private const val CH_TRACKING = "tracking"
     private const val CH_TRIPS = "trips"
+    private const val ID_INSIGHT = 43
+    private const val CH_INSIGHTS = "insights"
 
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -30,6 +32,9 @@ object TripNotifications {
         })
         nm.createNotificationChannel(NotificationChannel(CH_TRIPS, ctx.getString(R.string.ch_trips), NotificationManager.IMPORTANCE_LOW).apply {
             description = ctx.getString(R.string.ch_trips_desc); setShowBadge(false)
+        })
+        nm.createNotificationChannel(NotificationChannel(CH_INSIGHTS, ctx.getString(R.string.ch_insights), NotificationManager.IMPORTANCE_LOW).apply {
+            description = ctx.getString(R.string.ch_insights_desc)
         })
     }
 
@@ -70,6 +75,24 @@ object TripNotifications {
             .build()
         @Suppress("MissingPermission")
         NotificationManagerCompat.from(ctx).notify(ID_TRIP, n)
+    }
+
+    /** One silent "did you notice?" with what HDYN just found. False when it could not be posted. */
+    fun insight(ctx: Context, title: String, body: String, positive: Boolean): Boolean {
+        if (!canPost(ctx)) return false
+        val n = NotificationCompat.Builder(ctx, CH_INSIGHTS)
+            .setSmallIcon(R.drawable.ic_stat_hdyn)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setSubText(ctx.getString(if (positive) R.string.notif_insight_good else R.string.notif_insight_sub))
+            .setAutoCancel(true)
+            .setSilent(true)
+            .setContentIntent(open(ctx))
+            .build()
+        @Suppress("MissingPermission")
+        NotificationManagerCompat.from(ctx).notify(ID_INSIGHT, n)
+        return true
     }
 
     private fun canPost(ctx: Context) =

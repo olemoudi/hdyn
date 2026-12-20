@@ -79,9 +79,14 @@ object Routes {
     fun timed(t: Trip): Boolean = !t.excluded && t.startUncertaintyS <= MAX_START_DOUBT_S
 
     /** Every route between two known places, most travelled first. */
+    /** Routes look at the last two years: roads, lines and habits change, and the work stays bounded for good. */
+    const val HORIZON_DAYS = 730
+
     fun of(k: Knowledge, zone: ZoneId, filter: TripFilter = TripFilter()): List<Route> {
         val byId = k.places.associateBy { it.id }
+        val since = (k.trips.maxOfOrNull { it.end } ?: 0L) - HORIZON_DAYS * 86_400_000L
         return k.trips
+            .filter { it.start >= since && it.track.isNotEmpty() }
             .filter { it.fromPlace != null && it.toPlace != null && it.fromPlace != it.toPlace }
             .groupBy { it.fromPlace!! to it.toPlace!! }
             .mapNotNull { (key, trips) ->

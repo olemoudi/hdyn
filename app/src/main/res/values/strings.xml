@@ -17,4 +17,8 @@
     <string name="mode_car">by car</string>
     <string name="mode_transit">public transport</string>
     <string name="mode_wait">waiting</string>
+    <string name="ch_insights">Did you notice?</string>
+    <string name="ch_insights_desc">What HDYN finds in your trips: a faster way, a better time to leave, something already optimised</string>
+    <string name="notif_insight_good">Well done</string>
+    <string name="notif_insight_sub">Did you notice?</string>
 </resources>

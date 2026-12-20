@@ -5,6 +5,8 @@ import es.makensi.hdyn.core.analysis.Insights
 import es.makensi.hdyn.core.analysis.Routes
 import es.makensi.hdyn.core.analysis.Summaries
 import es.makensi.hdyn.core.demo.Simulator
+import es.makensi.hdyn.core.geo.Geo
+import es.makensi.hdyn.core.places.Places
 import es.makensi.hdyn.core.detect.DetectorState
 import es.makensi.hdyn.core.detect.Engine
 import es.makensi.hdyn.core.detect.MemoryJournal
@@ -34,6 +36,33 @@ class LongTermTest {
         val insights = Insights.of(slowed, Routes.of(slowed, zone), zone, now = end)
         val trend = insights.filterIsInstance<Insight.Trend>().firstOrNull { it.variant.key == carA.key }
         assertTrue(trend != null && trend.deltaS >= 4 * 60, insights.filterIsInstance<Insight.Trend>().joinToString { "${it.variant.key} ${it.deltaS}" })
+    }
+
+    @Test
+    fun `advice already followed turns into a well done`() {
+        val (inputs, _) = Simulator.generate(LocalDate.of(2026, 1, 5), 110, zone)
+        val k = Simulator.run(inputs, zone).first
+        val routes = Routes.of(k, zone)
+        val home = Places.match(k.places, Simulator.HOME.lat, Simulator.HOME.lon)!!
+        val toWork = routes.first { it.from.id == home.id && it.to.id != home.id && Geo.distanceM(it.to.lat, it.to.lon, Simulator.WORK.lat, Simulator.WORK.lon) < 300 }
+        val win = Insights.fastestWin(toWork)!!
+        // The user has been taking the fastest way for the last five weeks: drop the other ways' recent trips.
+        val end = k.trips.maxOf { it.end }
+        val others = toWork.variants.filter { it.key != win.faster.key }.flatMap { it.trips }.filter { it.start > end - 35 * 86_400_000L }.map { it.id }.toSet()
+        val converted = k.copy(trips = k.trips.filter { it.id !in others })
+        val after = Insights.of(converted, Routes.of(converted, zone), zone)
+        val best = after.filterIsInstance<Insight.AlreadyBest>().firstOrNull { it.route.key == toWork.key }
+        assertTrue(best != null && best.positive, after.joinToString { it.id })
+        assertTrue(after.none { it is Insight.FasterVariant && it.route.key == toWork.key }, "no advice to do what is already done")
+
+        // Leaving at the good time for the last two months: drop the recent departures on the slower side.
+        val d = Insights.of(k, routes, zone).filterIsInstance<Insight.DepartureTime>().first()
+        val late = d.variant.trips.filter { t ->
+            t.start > end - 60 * 86_400_000L && (Insights.minuteOfDay(t.start, zone) < d.splitMinute) != d.earlierIsFaster
+        }.map { it.id }.toSet()
+        val punctual = k.copy(trips = k.trips.filter { it.id !in late })
+        val good = Insights.of(punctual, Routes.of(punctual, zone), zone).filterIsInstance<Insight.GoodTiming>()
+        assertTrue(good.any { it.d.variant.key == d.variant.key }, "GoodTiming for ${d.id}")
     }
 
     @Test

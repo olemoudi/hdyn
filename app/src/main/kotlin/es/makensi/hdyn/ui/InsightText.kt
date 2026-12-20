@@ -1,0 +1,95 @@
+package es.makensi.hdyn.ui
+
+import android.content.Context
+import es.makensi.hdyn.R
+import es.makensi.hdyn.core.analysis.Insight
+import es.makensi.hdyn.core.analysis.Variant
+import es.makensi.hdyn.core.model.Place
+import es.makensi.hdyn.core.model.PlaceKind
+import es.makensi.hdyn.tracking.TripNotifications
+import es.makensi.hdyn.ui.components.clockOfMinute
+import java.time.format.TextStyle
+import java.util.Locale
+
+/** An insight's title and body, outside Compose too: the Home cards and the "did you notice?" notification share it. */
+object InsightText {
+    fun of(ctx: Context, i: Insight): Pair<String, String> {
+        val is24 = android.text.format.DateFormat.is24HourFormat(ctx)
+        return when (i) {
+            is Insight.FasterVariant -> {
+                val route = ctx.getString(R.string.route_from_to, placeName(ctx, i.route.from), placeName(ctx, i.route.to))
+                ctx.getString(R.string.ins_faster_title, variantName(ctx, i.c.faster)) to
+                    ctx.getString(
+                        R.string.ins_faster_body, route, variantName(ctx, i.c.faster), delta(ctx, i.c.medianDeltaS),
+                        variantName(ctx, i.c.slower), (i.c.probability * 10).toInt().coerceIn(1, 10),
+                    )
+            }
+            is Insight.DepartureTime -> {
+                val route = ctx.getString(R.string.route_from_to, placeName(ctx, i.route.from), placeName(ctx, i.route.to))
+                val time = clockOfMinute(i.splitMinute, is24)
+                if (i.earlierIsFaster) {
+                    ctx.getString(R.string.ins_depart_early_title, time) to
+                        ctx.getString(R.string.ins_depart_early_body, route, variantName(ctx, i.variant), time, delta(ctx, i.deltaS), i.nEarly, i.nLate)
+                } else {
+                    ctx.getString(R.string.ins_depart_late_title, time) to
+                        ctx.getString(R.string.ins_depart_late_body, route, variantName(ctx, i.variant), time, delta(ctx, i.deltaS), i.nLate, i.nEarly)
+                }
+            }
+            is Insight.SlowDay -> {
+                val route = ctx.getString(R.string.route_from_to, placeName(ctx, i.route.from), placeName(ctx, i.route.to))
+                val day = i.day.getDisplayName(TextStyle.FULL, Locale.getDefault())
+                ctx.getString(R.string.ins_slowday_title, day) to
+                    ctx.getString(R.string.ins_slowday_body, route, variantName(ctx, i.variant), day, delta(ctx, i.deltaS), i.n)
+            }
+            is Insight.Trend -> {
+                val route = ctx.getString(R.string.route_from_to, placeName(ctx, i.route.from), placeName(ctx, i.route.to))
+                if (i.deltaS > 0) {
+                    ctx.getString(R.string.ins_trend_up_title, route) to
+                        ctx.getString(R.string.ins_trend_up_body, variantName(ctx, i.variant), delta(ctx, i.deltaS), i.recentN, i.beforeN)
+                } else {
+                    ctx.getString(R.string.ins_trend_down_title, route) to
+                        ctx.getString(R.string.ins_trend_down_body, variantName(ctx, i.variant), delta(ctx, i.deltaS), i.recentN, i.beforeN)
+                }
+            }
+            is Insight.AlreadyBest -> {
+                val route = ctx.getString(R.string.route_from_to, placeName(ctx, i.route.from), placeName(ctx, i.route.to))
+                ctx.getString(R.string.ins_best_title, route) to
+                    ctx.getString(R.string.ins_best_body, variantName(ctx, i.c.faster), delta(ctx, i.c.medianDeltaS), variantName(ctx, i.c.slower), (i.c.probability * 10).toInt().coerceIn(1, 10))
+            }
+            is Insight.GoodTiming -> {
+                val d = i.d
+                val route = ctx.getString(R.string.route_from_to, placeName(ctx, d.route.from), placeName(ctx, d.route.to))
+                val time = clockOfMinute(d.splitMinute, is24)
+                ctx.getString(R.string.ins_goodtime_title, route) to
+                    ctx.getString(
+                        if (d.earlierIsFaster) R.string.ins_goodtime_early_body else R.string.ins_goodtime_late_body,
+                        variantName(ctx, d.variant), time, delta(ctx, d.deltaS),
+                    )
+            }
+            is Insight.PlaceGuess -> {
+                val kind = ctx.getString(if (i.kind == PlaceKind.HOME) R.string.kind_home_lower else R.string.kind_work_lower)
+                ctx.getString(R.string.ins_guess_title, placeName(ctx, i.place), kind) to
+                    ctx.getString(if (i.kind == PlaceKind.HOME) R.string.ins_guess_home_body else R.string.ins_guess_work_body, i.place.visits)
+            }
+        }
+    }
+
+    private fun placeName(ctx: Context, p: Place?): String {
+        if (p == null) return ctx.getString(R.string.place_unknown)
+        p.name?.takeIf { it.isNotBlank() }?.let { return it }
+        if (p.anchor) when (p.kind) {
+            PlaceKind.HOME -> return ctx.getString(R.string.kind_home)
+            PlaceKind.WORK -> return ctx.getString(R.string.kind_work)
+            PlaceKind.OTHER -> Unit
+        }
+        return ctx.getString(R.string.place_n, p.id.removePrefix("p").toIntOrNull() ?: 0)
+    }
+
+    private fun variantName(ctx: Context, v: Variant): String =
+        v.name ?: ctx.getString(R.string.variant_letter, v.letter.toString(), ctx.getString(TripNotifications.modeLabel(v.mode)))
+
+    private fun delta(ctx: Context, seconds: Int): String {
+        val min = ((kotlin.math.abs(seconds) + 30) / 60)
+        return if (min < 60) ctx.getString(R.string.fmt_min, min) else ctx.getString(R.string.fmt_h_min, min / 60, min % 60)
+    }
+}

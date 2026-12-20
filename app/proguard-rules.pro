@@ -5,3 +5,5 @@
 -keepattributes *Annotation*, InnerClasses
 -keepclassmembers class **$$serializer { *; }
 -keepclasseswithmembers class * { kotlinx.serialization.KSerializer serializer(...); }
+# osmdroid reaches optional dependencies it does not declare.
+-dontwarn org.osmdroid.**

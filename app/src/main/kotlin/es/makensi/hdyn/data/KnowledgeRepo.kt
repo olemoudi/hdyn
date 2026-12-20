@@ -50,7 +50,7 @@ class KnowledgeRepo(private val dir: File) {
         loadLocked()
         val before = _flow.value
         val next = withContext(Dispatchers.Default) { f(before) }
-        if (next != before) {
+        if (next !== before && next != before) {
             withContext(Dispatchers.IO) { writeDurably(file) { it.write(KnowledgeCodec.encode(next)) } }
             _flow.value = next
         }

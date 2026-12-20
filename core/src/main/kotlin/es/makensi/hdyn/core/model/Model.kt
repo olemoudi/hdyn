@@ -93,6 +93,8 @@ data class Trip(
     val excluded: Boolean = false,
     /** Minutes stopped at an unknown spot in the middle (merged short stays). */
     val stopsS: Int = 0,
+    /** How much [track] was thinned with age: 0 as recorded (~12 m), then see [es.makensi.hdyn.core.store.Retention]. */
+    val detail: Int = 0,
 ) {
     val durationS: Int get() = ((end - start) / 1000).toInt()
     val effectiveMode: Mode get() = modeByUser ?: mode

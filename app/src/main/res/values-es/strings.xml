@@ -17,4 +17,8 @@
     <string name="mode_car">en coche</string>
     <string name="mode_transit">transporte público</string>
     <string name="mode_wait">esperando</string>
+    <string name="ch_insights">¿Te has dado cuenta?</string>
+    <string name="ch_insights_desc">Lo que HDYN descubre en tus trayectos: una forma más rápida, una hora mejor para salir, algo ya optimizado</string>
+    <string name="notif_insight_good">Enhorabuena</string>
+    <string name="notif_insight_sub">¿Te has dado cuenta?</string>
 </resources>

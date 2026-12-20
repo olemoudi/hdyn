@@ -68,6 +68,7 @@ class TrackingService : LifecycleService() {
         if (!goForeground()) return START_NOT_STICKY
         if (next != mode) {
             account(System.currentTimeMillis())
+            container.ledger.sample("service")
             if (next == Mode.PROBE) container.ledger.add(probes = 1)
             mode = next
             startedAt = System.currentTimeMillis()
@@ -159,6 +160,7 @@ class TrackingService : LifecycleService() {
     private fun finish(why: String) {
         account(System.currentTimeMillis())
         accountedAt = 0
+        container.ledger.sample("service")
         if (mode != null) DiagLog.i("Service", "stop ($why) after ${(System.currentTimeMillis() - startedAt) / 1000}s")
         fused.removeLocationUpdates(callback)
         ticker?.cancel(); ticker = null

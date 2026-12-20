@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import es.makensi.hdyn.core.battery.PowerLevel
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -18,6 +19,11 @@ data class Settings(
     val trackingPaused: Boolean = false,
     /** Opt-in: download public transport stops (OpenStreetMap, by ~5 km tiles) to tell bus from car. */
     val transitStops: Boolean = false,
+    /**
+     * Opt-in: the place picker's map downloads OpenStreetMap tiles, so OSM's servers see which areas are
+     * looked at (never the phone's position or tracks). Off until the user turns it on in the picker or Settings.
+     */
+    val mapTiles: Boolean = false,
     /** Owner/name of the user's private repository for the encrypted backup. */
     val backupRepo: String = "",
     val backupPath: String = "hdyn/knowledge.hdyn",
@@ -25,14 +31,28 @@ data class Settings(
     val lastBackupAt: Long = 0,
     val lastBackupHash: String = "",
     val lastBackupError: String? = null,
+    /** Hash of each closed year's archive as last uploaded ([es.makensi.hdyn.core.store.BackupSplit]). */
+    val archiveHashes: Map<String, String> = emptyMap(),
+    val lastArchiveUploadAt: Long = 0,
     val notifyTripEnd: Boolean = true,
-    /** Minutes of GPS a day before the service falls back to Wi-Fi/cell positions. */
-    val gpsBudgetMin: Int = 90,
+    /** "Did you notice?": a silent notification when HDYN finds something new, at most one a day. */
+    val notifyInsights: Boolean = true,
+    /** Insight ids already notified (newest last, capped), so each is told once. */
+    val notifiedInsights: List<String> = emptyList(),
+    val lastInsightNotifyDay: String = "",
+    /** Battery choice (Low/Medium/High): sets the daily GPS budget. Replaced `gpsBudgetMin` (0.1.0), ignored if found. */
+    val power: PowerLevel = PowerLevel.MEDIUM,
     val dismissedInsights: Set<String> = emptySet(),
     val introDone: Boolean = false,
 ) {
+    /** Minutes of GPS a day (unplugged) before the service falls back to Wi-Fi/cell positions. */
+    val gpsBudgetMin: Int get() = power.gpsBudgetMin
+
     /** What a backup carries: no device state, no backup bookkeeping. */
-    fun forBackup() = copy(trackingPaused = false, lastBackupAt = 0, lastBackupHash = "", lastBackupError = null, introDone = false)
+    fun forBackup() = copy(
+        trackingPaused = false, lastBackupAt = 0, lastBackupHash = "", lastBackupError = null, introDone = false,
+        archiveHashes = emptyMap(), lastArchiveUploadAt = 0, notifiedInsights = emptyList(), lastInsightNotifyDay = "",
+    )
 }
 
 class SettingsStore(private val file: File) {
