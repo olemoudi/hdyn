@@ -1,10 +1,10 @@
 {
-  "versionCode": 5,
-  "versionName": "0.1.4-alpha",
-  "tag": "v0.1.4-alpha",
-  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.4-alpha/hdyn.apk",
-  "assetId": 915151662,
-  "size": 2102775,
-  "sha256": "a6cbd9ba0eb03d70b35ab4177d588c0c59e57c89e5f5b05a5eb05ab03877cea3",
+  "versionCode": 6,
+  "versionName": "0.1.5-alpha",
+  "tag": "v0.1.5-alpha",
+  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.5-alpha/hdyn.apk",
+  "assetId": 916017944,
+  "size": 2123375,
+  "sha256": "aa1e8ce64f14536e4cf710985ce0bd749ca84b5259c9ab529d687cac18ad0175",
   "notes": {}
 }
