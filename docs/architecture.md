@@ -48,7 +48,11 @@ link (`maps.app.goo.gl`) is resolved by `net/ShortLinks`, reading `Location` hea
 page. **The map** (`ui/places/OsmMap` + `PlacePicker`, after rwilco's) is osmdroid with OSM tiles,
 opt-in (`Settings.mapTiles`, asked on first open; turning it off deletes the tile cache in `cacheDir`),
 inverted on the dark scheme; tap to pin, radius circle, other places faint, blue dot, address search via
-the platform `Geocoder`. Logs say which path was used, never the point or the text.
+the platform `Geocoder`.
+The same opt-in shows a **trip on the map** (`ui/trip/TrackMap`, shared setup in `ui/map/OsmSetup`):
+the track coloured by leg, start hollow, end filled, merged stops as dots; pan and pinch inside the list
+(`TouchOwningFrame`), recentre, full screen. Without the opt-in, the map-less drawing and an offer to turn
+it on (OSM then sees the areas of the trips you open). Logs say which path was used, never the point or the text.
 
 **Time per place** (`analysis/PlaceTime`): stays are rebuilt from trips (arrive at A, the next trip leaves A;
 the stay going on now counts up to now; gaps > 14 days are not trusted) — nothing extra stored. Per place:

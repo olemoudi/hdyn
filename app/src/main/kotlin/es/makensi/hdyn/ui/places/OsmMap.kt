@@ -3,7 +3,6 @@ package es.makensi.hdyn.ui.places
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Point
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -21,18 +20,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import es.makensi.hdyn.R
-import es.makensi.hdyn.net.Http
-import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polygon
-import java.io.File
 import kotlin.math.cos
 import kotlin.math.ln
 
@@ -115,33 +109,7 @@ private class MapHolder(
     private var placedCamera = false
 
     init {
-        Configuration.getInstance().apply {
-            // Generic, like every other request HDYN makes: no device or account in it.
-            userAgentValue = Http.USER_AGENT
-            osmdroidBasePath = File(context.cacheDir, "osmdroid")
-            osmdroidTileCache = File(osmdroidBasePath, "tiles")
-            // osmdroid's default keeps up to ~600 MB of tiles; a picker opened now and then needs a few MB.
-            tileFileSystemCacheMaxBytes = 40L * 1024 * 1024
-            tileFileSystemCacheTrimBytes = 30L * 1024 * 1024
-        }
-        map = MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
-            isTilesScaledToDpi = true
-            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-            minZoomLevel = 3.0
-            maxZoomLevel = 19.0
-            controller.setZoom(5.0)
-            controller.setCenter(GeoPoint(40.0, -3.7))
-            overlayManager.tilesOverlay.setLoadingBackgroundColor(if (dark) inverted(loadingColor) else loadingColor)
-            overlayManager.tilesOverlay.setLoadingLineColor(if (dark) inverted(loadingLineColor) else loadingLineColor)
-            if (dark) {
-                // Inverted and desaturated: a bright beige map on the dark scheme is a torch in a dark room.
-                val m = ColorMatrix(floatArrayOf(-1f, 0f, 0f, 0f, 255f, 0f, -1f, 0f, 0f, 255f, 0f, 0f, -1f, 0f, 255f, 0f, 0f, 0f, 1f, 0f))
-                m.postConcat(ColorMatrix().apply { setSaturation(0.2f) })
-                overlayManager.tilesOverlay.setColorFilter(ColorMatrixColorFilter(m))
-            }
-        }
+        map = es.makensi.hdyn.ui.map.OsmSetup.newMap(context, dark, loadingColor, loadingLineColor)
         val icon = ContextCompat.getDrawable(context, R.drawable.ic_map_pin)!!.mutate()
         DrawableCompat.setTint(icon, pinColor)
         marker = Marker(map).apply {
@@ -225,7 +193,6 @@ private class MapHolder(
         map.invalidate()
     }
 
-    private fun inverted(argb: Int): Int = (argb and 0xFF000000.toInt()) or (argb.inv() and 0x00FFFFFF)
 }
 
 /** The blue dot: where the phone is. Static: a picker is open for seconds, a pulse would buy nothing. */

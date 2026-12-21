@@ -1,5 +1,7 @@
 package es.makensi.hdyn.ui.trip
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +79,22 @@ fun TripDetailScreen(id: String, onBack: () -> Unit) {
     val trip = analysis.knowledge.trips.firstOrNull { it.id == id }
     val places = remember(analysis.knowledge) { analysis.knowledge.places.associateBy { it.id } }
     var confirmDelete by remember { mutableStateOf(false) }
+    val settings by c.settings.flow.collectAsState()
+    var askMap by remember { mutableStateOf(false) }
+    if (askMap) {
+        // The same opt-in as the place picker's map, said for trips: OSM sees the areas a trip went through.
+        AlertDialog(
+            onDismissRequest = { askMap = false },
+            title = { Text(stringResource(R.string.map_consent_title)) },
+            text = { Text(stringResource(R.string.map_consent_body)) },
+            confirmButton = {
+                TextButton(onClick = { askMap = false; c.edit("map tiles on (trip)") { this.settings.update { s -> s.copy(mapTiles = true) } } }) {
+                    Text(stringResource(R.string.map_consent_yes))
+                }
+            },
+            dismissButton = { TextButton(onClick = { askMap = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 
     Column(Modifier.fillMaxWidth()) {
         TopAppBar(
@@ -108,7 +126,18 @@ fun TripDetailScreen(id: String, onBack: () -> Unit) {
                     }
                 }
             }
-            item { HCard { TrackCanvas(trip, Hdyn.modes) } }
+            item {
+                // On the map once map tiles are on (pan, pinch, full screen); the map-less drawing otherwise.
+                val hasTrack = trip.track.isNotEmpty()
+                if (settings.mapTiles && hasTrack) {
+                    TrackMapCard(trip, Hdyn.modes)
+                } else {
+                    HCard {
+                        TrackCanvas(trip, Hdyn.modes)
+                        if (hasTrack) TextButton(onClick = { askMap = true }) { Text(stringResource(R.string.trip_show_on_map)) }
+                    }
+                }
+            }
             item { SectionTitle(stringResource(R.string.trip_legs)) }
             item { HCard { trip.legs.forEach { LegRow(it) } } }
             if (trip.reasons.isNotEmpty()) {
