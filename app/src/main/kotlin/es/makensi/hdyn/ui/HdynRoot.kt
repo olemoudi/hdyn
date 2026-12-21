@@ -52,6 +52,7 @@ sealed interface Detail {
     data class RouteD(val from: String, val to: String) : Detail
     data object Diagnostics : Detail
     data class PlaceD(val id: String) : Detail
+    data object Steps : Detail
 }
 
 class Nav {
@@ -99,6 +100,7 @@ fun HdynRoot() {
                     Tab.SETTINGS -> SettingsScreen(nav)
                     is Detail.TripD -> TripDetailScreen(target.id, onBack = nav::back)
                     is Detail.RouteD -> RouteDetailScreen(target.from, target.to, nav)
+                    Detail.Steps -> es.makensi.hdyn.ui.steps.StepsScreen(onBack = nav::back)
                     is Detail.PlaceD -> es.makensi.hdyn.ui.places.PlaceDetailScreen(target.id, onBack = nav::back)
                     Detail.Diagnostics -> es.makensi.hdyn.ui.settings.DiagnosticsRoute(onBack = nav::back)
                 }

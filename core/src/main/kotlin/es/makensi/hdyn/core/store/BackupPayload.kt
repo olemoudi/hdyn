@@ -17,6 +17,8 @@ data class BackupPayload(
     val settings: JsonElement? = null,
     /** Closed years whose trips are in separate archive files next to this one ([BackupSplit]). */
     val archives: List<Int> = emptyList(),
+    /** Steps per day ("2026-12-21" → steps), counted by the phone's step sensor. */
+    val steps: Map<String, Long> = emptyMap(),
 ) {
     fun encode(): ByteArray = KnowledgeCodec.gzip(KnowledgeCodec.json.encodeToString(serializer(), this).toByteArray(Charsets.UTF_8))
 

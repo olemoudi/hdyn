@@ -44,6 +44,7 @@ class BackupManager(
     private val settings: SettingsStore,
     private val secrets: SecretsStore,
     private val remote: BackupRemote,
+    private val steps: es.makensi.hdyn.data.StepsStore,
 ) {
     data class Restored(val trips: Int, val places: Int, val createdAt: Long)
 
@@ -59,6 +60,7 @@ class BackupManager(
             appVersion = BuildConfig.VERSION_NAME,
             knowledge = knowledge.value,
             settings = settings.encode(settings.value.forBackup()),
+            steps = steps.forBackup(),
         )
         BackupCrypto.seal(payload.encode(), passphrase)
     }
@@ -141,6 +143,7 @@ class BackupManager(
         }
         val payload = main.copy(knowledge = BackupSplit.join(main.knowledge, archives))
         knowledge.replace(payload.knowledge)
+        steps.restore(payload.steps)
         payload.settings?.let { e ->
             runCatching { settings.decode(e) }.getOrNull()?.let { restored ->
                 // Keep this phone's own bookkeeping and the backup target it already uses.

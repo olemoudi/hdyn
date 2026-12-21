@@ -25,6 +25,8 @@ import es.makensi.hdyn.core.store.Retention
 import es.makensi.hdyn.data.KnowledgeRepo
 import es.makensi.hdyn.data.SecretsStore
 import es.makensi.hdyn.data.SettingsStore
+import es.makensi.hdyn.data.StepsStore
+import es.makensi.hdyn.tracking.StepCounter
 import es.makensi.hdyn.ui.InsightText
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -76,7 +78,8 @@ class AppContainer(val app: Application) {
     val stops = StopsRepo(File(app.filesDir, "stops.json"), Http.client, scope) { settings.value.transitStops }
     val tracker = Tracker(app, knowledge, settings, stops)
     val backupRemote = BackupRemote(Http.client, token = { secrets.githubToken() })
-    val backup = BackupManager(knowledge, settings, secrets, backupRemote)
+    val steps = StepsStore(app, File(app.filesDir, "steps.json"))
+    val backup = BackupManager(knowledge, settings, secrets, backupRemote, steps)
     val sharedPoints = SharedPoints(scope)
     val zone: ZoneId get() = ZoneId.systemDefault()
 
@@ -137,6 +140,7 @@ class AppContainer(val app: Application) {
     /** The app came to the screen: one cheap position so "where am I" is current (never GPS). */
     suspend fun onAppShown() {
         ledger.sample("shown")
+        steps.sample("shown")
         if (settings.value.trackingPaused || !Permissions.canTrack(app)) return
         if (tracker.state.value.phase == Phase.MOVING) return
         val fix = OneShotFix.get(app, allowGps = true, maxCacheAgeMs = 2 * 60_000L)
@@ -258,6 +262,10 @@ class AppContainer(val app: Application) {
             "last trips: " + k.trips.takeLast(5).joinToString { "${it.id.takeLast(6)} ${it.durationS / 60}m ${it.mode} doubt=${it.startUncertaintyS}s" },
             "transit stops opt-in=${st.transitStops} tiles=${stops.tileCount()}",
             "map tiles opt-in=${st.mapTiles}",
+            steps.flow.value.let { d ->
+                val today = java.time.LocalDate.now()
+                "steps sensor=${StepCounter.available(app)} today=${d[today] ?: 0} days=${d.size} lastReading=${age(steps.lastReadingAt().takeIf { it > 0 })}"
+            },
             "backup repo=${if (st.backupRepo.isBlank()) "unset" else "set"} auto=${st.autoBackup} last=${age(st.lastBackupAt)} error=${st.lastBackupError ?: "-"}" +
                 " token=${!secrets.githubToken().isNullOrBlank()} passphrase=${!secrets.backupPassphrase().isNullOrBlank()}",
         )

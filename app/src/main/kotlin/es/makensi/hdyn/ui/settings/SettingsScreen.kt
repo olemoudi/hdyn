@@ -170,6 +170,14 @@ fun SettingsScreen(nav: Nav) {
                         Simulator.run(inputs, zone).first
                     }
                     c.knowledge.replace(k)
+                    // Demo steps for the statistics screen: ~400 days, busier weekdays, a summer dip.
+                    val rnd = java.util.Random(7)
+                    c.steps.restore((1L..400L).associate { back ->
+                        val d = LocalDate.now().minusDays(back)
+                        val base = if (d.dayOfWeek.value <= 5) 8_500 else 6_000
+                        val season = if (d.monthValue in 7..8) -1_500 else 0
+                        d.toString() to (base + season + rnd.nextGaussian() * 2_000).toLong().coerceAtLeast(500)
+                    })
                 }
             },
             onDismiss = { confirmDemo = false },

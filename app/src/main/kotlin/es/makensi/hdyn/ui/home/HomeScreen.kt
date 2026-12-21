@@ -100,6 +100,7 @@ fun HomeScreen(nav: Nav) {
         }
         item { SetupCard() }
         item { StatusCard() }
+        item { es.makensi.hdyn.ui.steps.StepsCard { nav.open(Detail.Steps) } }
         if (analysis.insights.isNotEmpty()) {
             item { SectionTitle(stringResource(R.string.insights_title)) }
             items(analysis.insights.take(6), key = { it.id }) { InsightCard(it, nav) }

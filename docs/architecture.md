@@ -87,6 +87,16 @@ only between two unplugged samples < 3 h apart with the level not rising (`Drain
 charger counts for nothing (GPS minutes there do not touch the budget). Settings and diagnostics show the
 average %/day, the maximum and its day, today, and the phone's drain.
 
+## Steps
+The phone's hardware step counter (`TYPE_STEP_COUNTER`, counted by a low-power chip whatever HDYN does) is
+read where HDYN is awake anyway (watchdog, service changes, app shown): no wake-up, no battery cost
+(`tracking/StepCounter`, `data/StepsStore`). The increase between two readings is spread over that time by
+local day (`core/steps/Steps`; matters only across midnight); a reboot (boot count) restarts the counter;
+the first reading is a baseline. Steps per day are kept 10 years (a few bytes a day), travel in the backup
+(`BackupPayload.steps`) and feed `StepStats`: today, last 30 days, totals per week/month/year/all, averages
+(7/30/365/all), by weekday, weekdays vs weekends, 12 months, best day/week/month. Only steps taken with the
+phone on you count.
+
 ## Long-term: bounded for years
 - **Tracks thin with age** (`store/Retention`, daily from the watchdog at rest): ~12 m for 60 days, 40 m
   this year and last, 100 m from 2 calendar years back, no track from 4 back (the trip, its times, places,

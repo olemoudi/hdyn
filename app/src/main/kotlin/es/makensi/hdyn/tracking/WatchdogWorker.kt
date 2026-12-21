@@ -23,6 +23,7 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val c = applicationContext.container
         c.ledger.sample("watchdog") // already awake: the level sample costs nothing extra
+        c.steps.sample("watchdog") // the step chip counted anyway: one read
         if (c.settings.value.trackingPaused || !Permissions.canTrack(applicationContext)) return Result.success()
         Fences.rearmIfStale(applicationContext)
         ActivityWatch.ensure(applicationContext)
