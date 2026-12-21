@@ -31,9 +31,10 @@ data class Settings(
     val lastBackupAt: Long = 0,
     val lastBackupHash: String = "",
     val lastBackupError: String? = null,
-    /** Hash of each closed year's archive as last uploaded ([es.makensi.hdyn.core.store.BackupSplit]). */
+    /** Years uploaded as separate archives by the old format (0.1.1–0.1.2), to clean them up. */
     val archiveHashes: Map<String, String> = emptyMap(),
-    val lastArchiveUploadAt: Long = 0,
+    /** The old one-file backup was removed from the repository after the first release-asset backup. */
+    val oldFormatCleaned: Boolean = false,
     val notifyTripEnd: Boolean = true,
     /** "Did you notice?": a silent notification when HDYN finds something new, at most one a day. */
     val notifyInsights: Boolean = true,
@@ -51,7 +52,7 @@ data class Settings(
     /** What a backup carries: no device state, no backup bookkeeping. */
     fun forBackup() = copy(
         trackingPaused = false, lastBackupAt = 0, lastBackupHash = "", lastBackupError = null, introDone = false,
-        archiveHashes = emptyMap(), lastArchiveUploadAt = 0, notifiedInsights = emptyList(), lastInsightNotifyDay = "",
+        archiveHashes = emptyMap(), oldFormatCleaned = false, notifiedInsights = emptyList(), lastInsightNotifyDay = "",
     )
 }
 

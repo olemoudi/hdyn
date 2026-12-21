@@ -82,10 +82,14 @@ average %/day, the maximum and its day, today, and the phone's drain.
   (`RetentionTest`). Learnt places seen once and not for 180 days are forgotten; at most 400 learnt places.
   Anchors and "not a place" are never touched. Measured: ~145 B per simulated trip gzipped; real tracks
   ~3× that while fine, a fraction once thinned.
-- **Backup in pieces** (`store/BackupSplit`): the main file holds places, settings and this year's trips;
-  each closed year is `knowledge-YYYY.hdyn`, uploaded when it changes (at most weekly, except a year never
-  uploaded). Every upload stays in the repo's history and ciphertext does not delta-compress, so this keeps
-  the growth to roughly the current year's size per day instead of everything (worst case ~100 MB a year).
+- **Backups never grow the repository** (`store/BackupRotation`, `backup/GitHubReleases`): every version of
+  a *file* stays in git history for good (and ciphertext does not delta-compress), so backups are **assets of
+  the `hdyn-backup` release** instead, which leave nothing behind when deleted. Kept: today's, one 1–8 days
+  old and one ~1–5 weeks old (`hdyn-<slot>-<date>.hdyn`; the previous daily is promoted to weekly when the
+  weekly is 7 days old, the weekly to monthly when the monthly is 30). Upload under a temporary name first,
+  then rename/delete, so a failure never leaves no backup. An empty repository gets a README (a release needs
+  a commit to tag). Restore lets the user pick one. The old format (0.1.0–0.1.2: a file in the repo, plus
+  `BackupSplit` yearly archives) is still restorable and is deleted after the first release-asset backup.
 - Caches: transit stops ≤ 120 tiles (refetched after a year), map tiles ≤ 40 MB, diagnostic log 2×256 KB,
   battery ledger 14 days, notified insight ids ≤ 300.
 

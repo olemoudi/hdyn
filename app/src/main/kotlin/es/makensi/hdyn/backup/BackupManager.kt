@@ -14,8 +14,9 @@ import es.makensi.hdyn.core.crypto.BackupCrypto
 import es.makensi.hdyn.core.crypto.NotABackupException
 import es.makensi.hdyn.core.crypto.WrongPassphraseException
 import es.makensi.hdyn.core.store.BackupPayload
+import es.makensi.hdyn.core.store.BackupRotation
 import es.makensi.hdyn.core.store.BackupSplit
-import java.time.ZoneId
+import java.time.LocalDate
 import es.makensi.hdyn.core.store.KnowledgeCodec
 import es.makensi.hdyn.data.KnowledgeRepo
 import es.makensi.hdyn.data.SecretsStore
@@ -35,7 +36,8 @@ class BackupException(val problem: BackupProblem, cause: Throwable? = null) : Ex
 /**
  * The encrypted copy of what HDYN learnt, in the user's own private GitHub repository: one file,
  * sealed on the phone with a passphrase only the user knows (PBKDF2 600k + AES-256-GCM, see
- * [BackupCrypto]). GitHub sees ciphertext and nothing else. Daily when something changed.
+ * [BackupCrypto]). GitHub sees ciphertext and nothing else. Daily when something changed; today's,
+ * ~1 week old and ~1 month old are kept as release assets ([BackupRotation]).
  */
 class BackupManager(
     private val knowledge: KnowledgeRepo,
@@ -48,8 +50,6 @@ class BackupManager(
     private fun problemOf(e: Throwable) = if (e is GitHubError.Network) BackupProblem.NETWORK else BackupProblem.REFUSED
 
     private fun hash(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }.take(16)
-
-    private suspend fun seal(p: BackupPayload, passphrase: String): ByteArray = withContext(Dispatchers.Default) { BackupCrypto.seal(p.encode(), passphrase) }
 
     /** The whole knowledge in one sealed file (saving to a file: no archives to fetch). */
     suspend fun sealed(passphrase: String): ByteArray = withContext(Dispatchers.Default) {
@@ -64,9 +64,9 @@ class BackupManager(
     }
 
     /**
-     * [manual]: back up even if nothing changed since the last one. In pieces ([BackupSplit]): each closed
-     * year's archive first (only when it changed, and changes at most weekly unless [manual]), then the main
-     * file that lists them — so the repository's history grows by the current year, not by everything.
+     * [manual]: back up even if nothing changed since the last one. The whole knowledge in one sealed file, kept
+     * as a release asset with ~1-week and ~1-month older ones and nothing else ([BackupRotation]), so the
+     * repository never grows. The first time, the file of the old format (0.1.0–0.1.2) is removed.
      */
     suspend fun backupNow(manual: Boolean): Result<Unit> = runCatchingCancellable {
         val s = settings.value
@@ -74,49 +74,41 @@ class BackupManager(
         if (secrets.githubToken().isNullOrBlank()) throw BackupException(BackupProblem.NO_TOKEN)
         val pass = secrets.backupPassphrase()?.takeIf { it.isNotEmpty() } ?: throw BackupException(BackupProblem.NO_PASSPHRASE)
         knowledge.ensureLoaded()
-        val now = System.currentTimeMillis()
-        val k = knowledge.value
-        val (h, parts, archiveHashes) = withContext(Dispatchers.Default) {
-            val parts = BackupSplit.split(k, now, ZoneId.systemDefault())
-            Triple(hash(KnowledgeCodec.encode(k)), parts, parts.archives.mapKeys { it.key.toString() }.mapValues { hash(KnowledgeCodec.encode(it.value)) })
-        }
-        val changedArchives = archiveHashes.filter { (y, ah) -> s.archiveHashes[y] != ah }
-        val archivesDue = manual || now - s.lastArchiveUploadAt > ARCHIVE_EVERY_MS
-        // A year never uploaded must go now (the main file no longer carries its trips); an edit can wait a week.
-        val toUpload = changedArchives.filterKeys { archivesDue || it !in s.archiveHashes }
-        if (!manual && h == s.lastBackupHash && toUpload.isEmpty()) { DiagLog.i("Backup", "unchanged: skipped"); return@runCatchingCancellable }
-        var archiveBytes = 0
-        for (y in toUpload.keys.sorted()) {
-            val sealedArchive = seal(BackupPayload(createdAt = now, appVersion = BuildConfig.VERSION_NAME, knowledge = parts.archives.getValue(y.toInt())), pass)
-            remote.put(s.backupRepo, archivePath(s.backupPath, y.toInt()), sealedArchive, "HDYN backup archive $y").getOrElse { throw BackupException(problemOf(it), it) }
-            archiveBytes += sealedArchive.size
-        }
-        val main = seal(
-            BackupPayload(
-                createdAt = now, appVersion = BuildConfig.VERSION_NAME, knowledge = parts.main,
-                settings = settings.encode(s.forBackup()), archives = parts.archives.keys.sorted(),
-            ),
-            pass,
-        )
-        remote.put(s.backupRepo, s.backupPath, main, "HDYN backup").getOrElse { throw BackupException(problemOf(it), it) }
-        settings.update {
-            it.copy(
-                lastBackupAt = now, lastBackupHash = h, lastBackupError = null,
-                archiveHashes = it.archiveHashes + toUpload,
-                lastArchiveUploadAt = if (toUpload.isNotEmpty()) now else it.lastArchiveUploadAt,
-            )
-        }
-        DiagLog.i("Backup", "uploaded main ${main.size} B + ${toUpload.size} archives $archiveBytes B (pending ${changedArchives.size - toUpload.size}) manual=$manual")
+        val h = withContext(Dispatchers.Default) { hash(KnowledgeCodec.encode(knowledge.value)) }
+        if (!manual && h == s.lastBackupHash) { DiagLog.i("Backup", "unchanged: skipped"); return@runCatchingCancellable }
+        val bytes = sealed(pass)
+        remote.putRotated(s.backupRepo, bytes, LocalDate.now()).getOrElse { throw BackupException(problemOf(it), it) }
+        val cleaned = s.oldFormatCleaned || remote.deleteFiles(
+            s.backupRepo, listOf(s.backupPath) + s.archiveHashes.keys.mapNotNull { it.toIntOrNull()?.let { y -> archivePath(s.backupPath, y) } },
+        ).isSuccess
+        settings.update { it.copy(lastBackupAt = System.currentTimeMillis(), lastBackupHash = h, lastBackupError = null, oldFormatCleaned = cleaned) }
+        DiagLog.i("Backup", "uploaded ${bytes.size} B manual=$manual")
     }.onFailure { e ->
         val problem = (e as? BackupException)?.problem ?: BackupProblem.NETWORK
         DiagLog.w("Backup", "failed: $problem ${e.cause?.javaClass?.simpleName ?: ""}")
         settings.update { it.copy(lastBackupError = problem.name) }
     }
 
-    suspend fun restoreFromGitHub(passphrase: String): Result<Restored> = runCatchingCancellable {
+    /** The backups kept on GitHub (daily, weekly, monthly), for the user to pick one to restore. */
+    suspend fun remoteSnapshots(): Result<List<BackupRotation.Snapshot>> = runCatchingCancellable {
         val s = settings.value
         if (s.backupRepo.isBlank()) throw BackupException(BackupProblem.NOT_CONFIGURED)
         if (secrets.githubToken().isNullOrBlank()) throw BackupException(BackupProblem.NO_TOKEN)
+        remote.snapshots(s.backupRepo).getOrElse { throw BackupException(problemOf(it), it) }
+    }
+
+    /**
+     * Restores [snapshot] (one of [remoteSnapshots]); null = the old one-file format (0.1.0–0.1.2), a main file
+     * at the configured path plus any yearly archives it lists.
+     */
+    suspend fun restoreFromGitHub(passphrase: String, snapshot: BackupRotation.Snapshot?): Result<Restored> = runCatchingCancellable {
+        val s = settings.value
+        if (s.backupRepo.isBlank()) throw BackupException(BackupProblem.NOT_CONFIGURED)
+        if (secrets.githubToken().isNullOrBlank()) throw BackupException(BackupProblem.NO_TOKEN)
+        if (snapshot != null) {
+            val bytes = remote.download(s.backupRepo, snapshot.id).getOrElse { throw BackupException(problemOf(it), it) }
+            return@runCatchingCancellable restoreBytes(bytes, passphrase)
+        }
         val bytes = remote.get(s.backupRepo, s.backupPath).getOrElse { throw BackupException(problemOf(it), it) }
             ?: throw BackupException(BackupProblem.NOT_FOUND)
         restoreBytes(bytes, passphrase) { year ->
@@ -169,8 +161,6 @@ fun archivePath(mainPath: String, year: Int): String {
     val file = if (ext.isEmpty() || ext == name) "$base-$year" else "$base-$year.$ext"
     return if (dir.isEmpty()) file else "$dir/$file"
 }
-
-private const val ARCHIVE_EVERY_MS = 7 * 86_400_000L
 
 class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {

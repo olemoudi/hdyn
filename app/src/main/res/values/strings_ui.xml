@@ -231,9 +231,13 @@
     <string name="set_about">About</string>
     <string name="set_version">Version</string>
     <string name="set_privacy">Privacy first: everything HDYN learns stays on this phone. Only three things ever use the network: the backup, encrypted on the phone before going to your own GitHub repository; update checks against the app\'s private repository; and, if you allow it, transport stop tiles.</string>
-    <string name="backup_intro">One file with everything HDYN learnt, encrypted on this phone with your passphrase and kept in a private GitHub repository of yours. GitHub only ever sees ciphertext.</string>
+    <string name="backup_intro">Everything HDYN learnt, encrypted on this phone with your passphrase and kept in a private GitHub repository of yours: today\'s copy, one about a week old and one about a month old, nothing more, so the repository does not grow. GitHub only ever sees ciphertext.</string>
+    <string name="backup_pick_title">Which backup?</string>
+    <string name="backup_pick_item">%1$s · %2$s</string>
+    <string name="backup_slot_daily">Latest</string>
+    <string name="backup_slot_weekly">About a week old</string>
+    <string name="backup_slot_monthly">About a month old</string>
     <string name="backup_repo">Repository (owner/name)</string>
-    <string name="backup_path">File path in the repository</string>
     <string name="token_label">GitHub token</string>
     <string name="token_stored">GitHub token (saved; type to replace)</string>
     <string name="token_help">Fine-grained token: Contents read on hdyn (updates) and read/write on the backup repository.</string>

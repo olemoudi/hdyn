@@ -30,6 +30,7 @@ import es.makensi.hdyn.R
 import es.makensi.hdyn.backup.BackupException
 import es.makensi.hdyn.backup.BackupProblem
 import es.makensi.hdyn.container
+import es.makensi.hdyn.core.store.BackupRotation
 import es.makensi.hdyn.ui.components.ConfirmDialog
 import es.makensi.hdyn.ui.components.HCard
 import es.makensi.hdyn.ui.components.SwitchRow
@@ -53,7 +54,8 @@ fun BackupSection() {
     val s by c.settings.flow.collectAsState()
     c.secrets.changes.collectAsState().value
     var repo by remember(s.backupRepo) { mutableStateOf(s.backupRepo) }
-    var path by remember(s.backupPath) { mutableStateOf(s.backupPath) }
+    var snapshots by remember { mutableStateOf<List<BackupRotation.Snapshot>?>(null) }
+    var chosen by remember { mutableStateOf<BackupRotation.Snapshot?>(null) }
     var token by remember { mutableStateOf("") }
     var pass1 by remember { mutableStateOf("") }
     var pass2 by remember { mutableStateOf("") }
@@ -97,7 +99,6 @@ fun BackupSection() {
     HCard {
         Text(stringResource(R.string.backup_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(repo, { repo = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.backup_repo)) }, placeholder = { Text("owner/hdyn-backup") })
-        OutlinedTextField(path, { path = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.backup_path)) })
         OutlinedTextField(
             token, { token = it.trim() }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text(stringResource(if (hasToken) R.string.token_stored else R.string.token_label)) },
@@ -121,7 +122,7 @@ fun BackupSection() {
             Button(enabled = !busy, onClick = {
                 if (pass1.isNotEmpty() && pass1 != pass2) { message = mismatch; return@Button }
                 scope.launch {
-                    c.settings.update { it.copy(backupRepo = repo, backupPath = path.ifBlank { "hdyn/knowledge.hdyn" }) }
+                    c.settings.update { it.copy(backupRepo = repo) }
                     if (token.isNotBlank()) { c.secrets.setGithubToken(token); token = "" }
                     if (pass1.isNotEmpty()) { c.secrets.setBackupPassphrase(pass1); pass1 = ""; pass2 = "" }
                     message = savedText
@@ -156,7 +157,17 @@ fun BackupSection() {
                     busy = false
                 }
             }) { Text(stringResource(R.string.backup_now)) }
-            OutlinedButton(enabled = !busy, onClick = { ask = Ask.RESTORE_GITHUB }) { Text(stringResource(R.string.backup_restore_github)) }
+            OutlinedButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    // Today's, ~1 week and ~1 month old: the user picks. None listed = the old one-file format.
+                    c.backup.remoteSnapshots().fold(
+                        { list -> if (list.isEmpty()) { chosen = null; ask = Ask.RESTORE_GITHUB } else snapshots = list },
+                        { message = explain(it) },
+                    )
+                    busy = false
+                }
+            }) { Text(stringResource(R.string.backup_restore_github)) }
             OutlinedButton(enabled = !busy, onClick = { ask = Ask.EXPORT }) { Text(stringResource(R.string.backup_export)) }
             OutlinedButton(enabled = !busy, onClick = { openDoc.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.backup_import)) }
         }
@@ -182,13 +193,38 @@ fun BackupSection() {
             },
         )
     }
+    snapshots?.let { list ->
+        AlertDialog(
+            onDismissRequest = { snapshots = null },
+            title = { Text(stringResource(R.string.backup_pick_title)) },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    for (snap in list) {
+                        val slot = stringResource(
+                            when (snap.slot) {
+                                BackupRotation.Slot.DAILY -> R.string.backup_slot_daily
+                                BackupRotation.Slot.WEEKLY -> R.string.backup_slot_weekly
+                                BackupRotation.Slot.MONTHLY -> R.string.backup_slot_monthly
+                            },
+                        )
+                        val day = snap.date.format(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM))
+                        TextButton(onClick = { chosen = snap; snapshots = null; ask = Ask.RESTORE_GITHUB }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.backup_pick_item, slot, day), modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { snapshots = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     confirmRestore?.let { (what, pass) ->
         ConfirmDialog(
             stringResource(R.string.backup_restore_title), stringResource(R.string.backup_restore_body), stringResource(R.string.backup_restore_go),
             onConfirm = {
                 busy = true
                 scope.launch {
-                    val r = if (what == Ask.RESTORE_GITHUB) c.backup.restoreFromGitHub(pass)
+                    val r = if (what == Ask.RESTORE_GITHUB) c.backup.restoreFromGitHub(pass, chosen)
                     else es.makensi.hdyn.util.runCatchingCancellable { c.backup.restoreBytes(pendingFile!!, pass) }
                     pendingFile = null
                     if (r.isSuccess) c.tracker.reset()

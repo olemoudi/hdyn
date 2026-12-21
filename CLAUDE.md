@@ -8,7 +8,7 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
 
 ## Principles (the owner's words set them, 2026-12-20)
 - **Privacy first: nothing goes to any cloud.** Network is only: GitHub (update checks; the user's own
-  encrypted backup in a private repo they configure) and, opt-in, OpenStreetMap Overpass for transit stops
+  encrypted backup as release assets of a private repo they configure, three kept) and, opt-in, OpenStreetMap Overpass for transit stops
   by ~5 km tiles; opt-in, OpenStreetMap map tiles in the place picker (the areas looked at, after a consent
   screen; the owner chose this 2026-12-20). On the user's explicit action only: address search through the
   platform geocoder (the typed text) and following a shared map short link's redirects. Never add analytics,

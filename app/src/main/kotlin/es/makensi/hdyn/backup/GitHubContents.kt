@@ -158,6 +158,14 @@ class GitHubContents(
             ?: throw GitHubError.CorruptRemote("no sha in PUT reply")
     }
 
+    /** Deletes [path] at [sha] (a commit); a file already gone is fine. */
+    suspend fun deleteFile(path: String, sha: String, message: String) {
+        val body = "{\"message\":" + JsonPrimitive(message).toString() + ",\"sha\":\"" + sha + "\"}"
+        val r = request("DELETE", contentsPath(path), body)
+        if (r.status == 404) return
+        if (r.status !in 200..299) fail(r, "DELETE contents")
+    }
+
     companion object {
         const val MAX_REMOTE_FILE_BYTES = 50L * 1024 * 1024
     }

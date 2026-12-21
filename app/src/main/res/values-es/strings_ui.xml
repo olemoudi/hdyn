@@ -231,9 +231,13 @@
     <string name="set_about">Acerca de</string>
     <string name="set_version">Versión</string>
     <string name="set_privacy">Privacidad ante todo: todo lo que aprende HDYN se queda en este móvil. Solo tres cosas usan la red: la copia, cifrada en el móvil antes de ir a tu propio repositorio de GitHub; la búsqueda de actualizaciones en el repositorio privado de la app; y, si lo permites, las cuadrículas de paradas de transporte.</string>
-    <string name="backup_intro">Un archivo con todo lo que HDYN ha aprendido, cifrado en este móvil con tu contraseña y guardado en un repositorio privado tuyo de GitHub. GitHub solo ve datos cifrados.</string>
+    <string name="backup_intro">Todo lo que HDYN ha aprendido, cifrado en este móvil con tu contraseña y guardado en un repositorio privado tuyo de GitHub: la copia de hoy, una de hace una semana y otra de hace un mes, nada más, así el repositorio no crece. GitHub solo ve datos cifrados.</string>
+    <string name="backup_pick_title">¿Qué copia restaurar?</string>
+    <string name="backup_pick_item">%1$s · %2$s</string>
+    <string name="backup_slot_daily">La más reciente</string>
+    <string name="backup_slot_weekly">De hace una semana</string>
+    <string name="backup_slot_monthly">De hace un mes</string>
     <string name="backup_repo">Repositorio (propietario/nombre)</string>
-    <string name="backup_path">Ruta del archivo en el repositorio</string>
     <string name="token_label">Token de GitHub</string>
     <string name="token_stored">Token de GitHub (guardado; escribe para cambiarlo)</string>
     <string name="token_help">Token de permisos finos: Contents de lectura en hdyn (actualizaciones) y de lectura/escritura en el repositorio de la copia.</string>
