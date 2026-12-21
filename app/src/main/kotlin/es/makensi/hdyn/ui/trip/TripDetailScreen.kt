@@ -147,7 +147,7 @@ fun TripDetailScreen(id: String, onBack: () -> Unit) {
     if (confirmDelete && trip != null) {
         ConfirmDialog(
             stringResource(R.string.trip_delete), stringResource(R.string.trip_delete_body), stringResource(R.string.delete),
-            onConfirm = { scope.launch { c.deleteTrip(trip.id) }; onBack() }, onDismiss = { confirmDelete = false },
+            onConfirm = { c.edit("trip deleted") { deleteTrip(trip.id) }; onBack() }, onDismiss = { confirmDelete = false },
         )
     }
 }

@@ -213,7 +213,7 @@ private fun InsightCard(i: Insight, nav: Nav) {
             val name = stringResource(if (i.kind == PlaceKind.HOME) R.string.kind_home else R.string.kind_work)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 OutlinedButton(onClick = {
-                    scope.launch { c.saveAnchor(i.place.copy(kind = i.kind, name = name)); c.dismissInsight(i.id) }
+                    c.edit("place guess confirmed") { saveAnchor(i.place.copy(kind = i.kind, name = name)); dismissInsight(i.id) }
                 }) { Text(stringResource(R.string.guess_yes, name)) }
                 TextButton(onClick = { scope.launch { c.dismissInsight(i.id) } }) { Text(stringResource(R.string.guess_no)) }
             }

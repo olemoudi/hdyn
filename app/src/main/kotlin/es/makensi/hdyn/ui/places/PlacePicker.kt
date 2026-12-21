@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -166,7 +167,12 @@ fun PlacePicker(
                 Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     Text(stringResource(R.string.map_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(stringResource(R.string.place_radius, radius.toInt()), style = MaterialTheme.typography.bodyMedium)
-                    Slider(value = radius, onValueChange = { radius = it }, valueRange = 80f..400f, steps = 15)
+                    // Well inside the screen and out of the system back gesture: at the edge the thumb could not be
+                    // dragged to the smallest radius (the finger hit the phone's frame first).
+                    Slider(
+                        value = radius, onValueChange = { radius = it }, valueRange = 80f..400f, steps = 15,
+                        modifier = Modifier.padding(horizontal = 48.dp).systemGestureExclusion(),
+                    )
                     Button(
                         onClick = { pin?.let { onPicked(PickedPoint(it.latitude, it.longitude, radius.toInt())) } },
                         enabled = pin != null,

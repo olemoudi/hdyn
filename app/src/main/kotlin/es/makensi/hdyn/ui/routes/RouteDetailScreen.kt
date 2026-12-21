@@ -216,7 +216,7 @@ private fun RenameDialog(v: Variant, onDismiss: () -> Unit) {
         text = {
             OutlinedTextField(value = name, onValueChange = { name = it.take(40) }, singleLine = true, label = { Text(stringResource(R.string.variant_name_hint)) })
         },
-        confirmButton = { TextButton(onClick = { scope.launch { c.nameVariant(v.key, name) }; onDismiss() }) { Text(stringResource(R.string.save)) } },
+        confirmButton = { TextButton(onClick = { c.edit("variant name") { nameVariant(v.key, name) }; onDismiss() }) { Text(stringResource(R.string.save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

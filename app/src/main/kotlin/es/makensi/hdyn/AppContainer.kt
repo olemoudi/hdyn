@@ -40,6 +40,7 @@ import es.makensi.hdyn.tracking.TrackingService
 import es.makensi.hdyn.tracking.TripNotifications
 import es.makensi.hdyn.tracking.WatchdogWorker
 import es.makensi.hdyn.transit.StopsRepo
+import es.makensi.hdyn.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -158,6 +159,19 @@ class AppContainer(val app: Application) {
     suspend fun setTripMode(tripId: String, mode: Mode?) = knowledge.update { KnowledgeOps.setUserMode(it, tripId, mode) }
     suspend fun setTripExcluded(tripId: String, excluded: Boolean) = knowledge.update { KnowledgeOps.setExcluded(it, tripId, excluded) }
     suspend fun deleteTrip(tripId: String) = knowledge.update { KnowledgeOps.deleteTrip(it, tripId) }
+    /**
+     * A user's edit that must outlive the screen that asked for it. A dialog's own coroutine scope is cancelled
+     * the moment it closes — which is right after "Save" — so an edit launched there was sometimes lost
+     * (0.1.1: a third anchor never appeared). [what] is for the log: a kind, never content.
+     */
+    fun edit(what: String, block: suspend AppContainer.() -> Unit) {
+        scope.launch {
+            runCatchingCancellable { block() }
+                .onSuccess { DiagLog.i("Edit", "$what saved") }
+                .onFailure { DiagLog.e("Edit", "$what failed", it) }
+        }
+    }
+
     suspend fun saveAnchor(p: Place) = knowledge.update { KnowledgeOps.upsertAnchor(it, p) }
     suspend fun updatePlace(p: Place) = knowledge.update { KnowledgeOps.updatePlace(it, p) }
     suspend fun removePlace(id: String) = knowledge.update { KnowledgeOps.removePlace(it, id) }

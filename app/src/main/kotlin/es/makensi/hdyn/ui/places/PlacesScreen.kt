@@ -292,7 +292,7 @@ private fun PlaceDialog(p: Place, isNew: Boolean, onDismiss: () -> Unit, onOpenM
                 }
                 if (!isNew) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                        if (!p.anchor) OutlinedButton(onClick = { scope.launch { c.updatePlace(p.copy(ignored = true)) }; onDismiss() }) { Text(stringResource(R.string.place_ignore)) }
+                        if (!p.anchor) OutlinedButton(onClick = { c.edit("place ignored") { updatePlace(p.copy(ignored = true)) }; onDismiss() }) { Text(stringResource(R.string.place_ignore)) }
                         OutlinedButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.place_remove)) }
                     }
                 }
@@ -301,7 +301,7 @@ private fun PlaceDialog(p: Place, isNew: Boolean, onDismiss: () -> Unit, onOpenM
         confirmButton = {
             Button(onClick = {
                 val updated = p.copy(name = name.trim().ifBlank { null }, kind = kind, radiusM = radius.toInt())
-                scope.launch { c.saveAnchor(updated) }
+                c.edit(if (isNew) "new anchor" else if (p.anchor) "anchor" else "learnt place made anchor") { saveAnchor(updated) }
                 onDismiss()
             }) { Text(stringResource(if (p.anchor || isNew) R.string.save else R.string.place_make_anchor)) }
         },
@@ -310,7 +310,7 @@ private fun PlaceDialog(p: Place, isNew: Boolean, onDismiss: () -> Unit, onOpenM
     if (confirmRemove) {
         ConfirmDialog(
             stringResource(R.string.place_remove), stringResource(R.string.place_remove_body), stringResource(R.string.place_remove),
-            onConfirm = { scope.launch { c.removePlace(p.id) }; onDismiss() }, onDismiss = { confirmRemove = false },
+            onConfirm = { c.edit("place removed") { removePlace(p.id) }; onDismiss() }, onDismiss = { confirmRemove = false },
         )
     }
 }
