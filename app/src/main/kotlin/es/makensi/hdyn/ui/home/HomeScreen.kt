@@ -189,6 +189,8 @@ private fun InsightCard(i: Insight, nav: Nav) {
         is Insight.Trend -> Detail.RouteD(i.route.from.id, i.route.to.id)
         is Insight.AlreadyBest -> Detail.RouteD(i.route.from.id, i.route.to.id)
         is Insight.GoodTiming -> Detail.RouteD(i.d.route.from.id, i.d.route.to.id)
+        is Insight.SuggestPlace -> Detail.PlaceD(i.place.id)
+        is Insight.SuggestSpot -> null
         is Insight.PlaceGuess -> null
     }
     HCard(onClick = routeTarget?.let { t -> { nav.open(t) } }) {
@@ -207,6 +209,25 @@ private fun InsightCard(i: Insight, nav: Nav) {
             }
             IconButton(onClick = { scope.launch { c.dismissInsight(i.id) } }) {
                 Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.dismiss))
+            }
+        }
+        // "Save it": the place's own dialog (name, kind, radius, map), one tap from here.
+        if (i is Insight.SuggestPlace || i is Insight.SuggestSpot) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                OutlinedButton(onClick = {
+                    when (i) {
+                        is Insight.SuggestPlace -> c.sharedPoints.editPlace(i.place.id)
+                        is Insight.SuggestSpot -> c.sharedPoints.newAt(i.spot.lat, i.spot.lon)
+                        else -> Unit
+                    }
+                }) { Text(stringResource(R.string.suggest_save)) }
+                TextButton(onClick = {
+                    when (i) {
+                        is Insight.SuggestPlace -> c.edit("suggested place ignored") { updatePlace(i.place.copy(ignored = true)) }
+                        is Insight.SuggestSpot -> c.edit("suggested spot ignored") { ignoreSpot(i.spot.lat, i.spot.lon) }
+                        else -> Unit
+                    }
+                }) { Text(stringResource(R.string.suggest_not_place)) }
             }
         }
         if (i is Insight.PlaceGuess) {

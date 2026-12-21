@@ -66,6 +66,24 @@ object InsightText {
                         variantName(ctx, d.variant), time, delta(ctx, d.deltaS),
                     )
             }
+            is Insight.SuggestPlace -> {
+                val name = placeName(ctx, i.place)
+                val near = near(ctx, i.near)
+                val arrive = i.stats.arriveMinute?.let { ctx.getString(R.string.ins_usually_arrive, clockOfMinute(it, is24)) } ?: ""
+                if (i.byTime) {
+                    ctx.getString(R.string.ins_suggest_time_title, name) to
+                        ctx.getString(R.string.ins_suggest_time_body, duration(ctx, i.stats.last4WeeksS), i.stats.visitsLast4Weeks, near, arrive)
+                } else {
+                    ctx.getString(R.string.ins_suggest_visits_title, name) to
+                        ctx.getString(R.string.ins_suggest_visits_body, i.stats.visitsLast4Weeks, near, arrive)
+                }
+            }
+            is Insight.SuggestSpot -> {
+                val where = i.near?.let { ctx.getString(R.string.near_place, distance(ctx, it.distanceM), placeName(ctx, it.place)) }
+                    ?: ctx.getString(R.string.near_nothing)
+                ctx.getString(R.string.ins_suggest_spot_title) to
+                    ctx.getString(R.string.ins_suggest_spot_body, i.spot.days, where, delta(ctx, i.spot.medianStayS))
+            }
             is Insight.PlaceGuess -> {
                 val kind = ctx.getString(if (i.kind == PlaceKind.HOME) R.string.kind_home_lower else R.string.kind_work_lower)
                 ctx.getString(R.string.ins_guess_title, placeName(ctx, i.place), kind) to
@@ -84,6 +102,14 @@ object InsightText {
         }
         return ctx.getString(R.string.place_n, p.id.removePrefix("p").toIntOrNull() ?: 0)
     }
+
+    private fun near(ctx: Context, n: es.makensi.hdyn.core.analysis.Near?): String =
+        n?.let { " " + ctx.getString(R.string.near_place_paren, distance(ctx, it.distanceM), placeName(ctx, it.place)) } ?: ""
+
+    private fun distance(ctx: Context, m: Int): String =
+        if (m < 1000) ctx.getString(R.string.fmt_m, (m + 50) / 100 * 100) else ctx.getString(R.string.fmt_km, m / 1000.0)
+
+    private fun duration(ctx: Context, seconds: Long): String = delta(ctx, seconds.toInt())
 
     private fun variantName(ctx: Context, v: Variant): String =
         v.name ?: ctx.getString(R.string.variant_letter, v.letter.toString(), ctx.getString(TripNotifications.modeLabel(v.mode)))

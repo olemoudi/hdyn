@@ -65,13 +65,36 @@ sealed interface Insight {
         override val positive get() = true
     }
 
+    /**
+     * A learnt place worth keeping as an anchor: much time there ([byTime]) or many visits, even short ones.
+     * Home and work have their own question ([PlaceGuess]).
+     */
+    data class SuggestPlace(val place: Place, val stats: PlaceStats, val byTime: Boolean, val near: Near?) : Insight {
+        override val id = "suggest:${place.id}"
+        override val weight = 3_000
+    }
+
+    /** A spot visited often but briefly (stops inside trips), not a place yet. */
+    data class SuggestSpot(val spot: Spot, val near: Near?) : Insight {
+        override val id = "suggest:${spot.key}"
+        override val weight = 2_500
+    }
+
     data class PlaceGuess(val place: Place, val kind: PlaceKind) : Insight {
         override val id = "placeguess:${place.id}:$kind"
         override val weight = 10_000 // asking costs one tap and makes everything else better
     }
 }
 
+/** Where something is, in the user's own terms: the nearest anchor and how far. */
+data class Near(val place: Place, val distanceM: Int)
+
 object Insights {
+    fun nearestAnchor(places: List<Place>, lat: Double, lon: Double, except: String? = null): Near? =
+        places.filter { it.anchor && it.id != except }
+            .map { Near(it, es.makensi.hdyn.core.geo.Geo.distanceM(it.lat, it.lon, lat, lon).toInt()) }
+            .minByOrNull { it.distanceM }
+
     const val MIN_SPLIT_SIDE = 3
     const val DEPARTURE_MIN_TRIPS = 8
 
@@ -84,11 +107,28 @@ object Insights {
     const val HABIT_MIN = 5
     const val HABIT_SHARE = 0.7
 
+    /** A place is worth suggesting with this much time in the last 4 weeks over a few visits, or many visits. */
+    const val SUGGEST_TIME_S = 4 * 3600L
+    const val SUGGEST_TIME_VISITS = 3
+    const val SUGGEST_VISITS = 6
+
     fun of(k: Knowledge, routes: List<Route>, zone: ZoneId, dismissed: Set<String> = emptySet(), now: Long? = null): List<Insight> {
         val out = ArrayList<Insight>()
+        val guessed = HashSet<String>()
         for (p in k.places) {
             val kind = Places.guessKind(p, k.places) ?: continue
             out += Insight.PlaceGuess(p, kind)
+            guessed += p.id
+        }
+        if (now != null) {
+            val stats = PlaceTime.stats(k, zone, now)
+            for (p in k.places) {
+                if (p.anchor || p.ignored || p.id in guessed) continue
+                val st = stats[p.id] ?: continue
+                val byTime = st.last4WeeksS >= SUGGEST_TIME_S && st.visitsLast4Weeks >= SUGGEST_TIME_VISITS
+                if (byTime || st.visitsLast4Weeks >= SUGGEST_VISITS) out += Insight.SuggestPlace(p, st, byTime, nearestAnchor(k.places, p.lat, p.lon, p.id))
+            }
+            Spots.frequent(k, zone, now).forEach { out += Insight.SuggestSpot(it, nearestAnchor(k.places, it.lat, it.lon)) }
         }
         for (r in routes) {
             // One card per route: the clearest win of its fastest way (the others are on the route screen) —

@@ -60,8 +60,14 @@ object KnowledgeOps {
         val (legs, vehicleReasons) = TripBuilder.classify(joined)
         val mode = TripBuilder.dominantMode(legs)
         val reasons = if (mode == Mode.WALK || mode == Mode.BIKE) (a.reasons + b.reasons).distinct() else vehicleReasons
+        // An errand is reached on foot (or bike): a walk next to the stop. Vehicle on both sides is a jam, a
+        // red light or a platform — a place of passage, never suggested as a place.
+        val onFoot = setOf(Mode.WALK, Mode.BIKE)
+        val visit = a.legs.lastOrNull()?.mode in onFoot || b.legs.firstOrNull()?.mode in onFoot
+        val stop = Stop(a.toLat, a.toLon, gapFrom, offset - gapFrom, visit)
         return a.copy(
             end = b.end, toLat = b.toLat, toLon = b.toLon, toPlace = null,
+            stops = a.stops + stop + b.stops.map { it.copy(atS = it.atS + offset) },
             distanceM = a.distanceM + b.distanceM,
             track = TrackCodec.encode(track),
             legs = legs, mode = mode, reasons = reasons,
@@ -112,6 +118,10 @@ object KnowledgeOps {
         val next = if (exists) k.nextPlaceNumber else maxOf(k.nextPlaceNumber, (place.id.removePrefix("p").toIntOrNull() ?: 0) + 1)
         return relink(k.copy(places = places, nextPlaceNumber = next))
     }
+
+    /** "Not a place" for a spot that is no place yet: remembered as an ignored place, never suggested again. */
+    fun ignoreSpot(k: Knowledge, lat: Double, lon: Double): Knowledge =
+        k.copy(places = k.places + Place(id = newPlaceId(k), lat = lat, lon = lon, radiusM = 100, ignored = true), nextPlaceNumber = k.nextPlaceNumber + 1)
 
     fun newPlaceId(k: Knowledge): String = "p${k.nextPlaceNumber}"
 

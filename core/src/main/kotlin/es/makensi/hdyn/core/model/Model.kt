@@ -67,6 +67,21 @@ enum class Reason {
     @SerialName("learned_from_route") LEARNED_FROM_ROUTE,
 }
 
+/**
+ * A short stop in the middle of a trip (shorter than [KnowledgeOps.MERGE_GAP_MS] at a spot that was no place
+ * yet, so the two halves were joined). Kept so a spot visited often, even briefly, can be found.
+ */
+@Serializable
+data class Stop(
+    val lat: Double,
+    val lon: Double,
+    /** Seconds since the trip's start. */
+    val atS: Int,
+    val durationS: Int,
+    /** Walked or cycled to or from it (an errand), as opposed to sitting in a vehicle (a jam, a platform). */
+    val visit: Boolean,
+)
+
 @Serializable
 data class Trip(
     val id: String,
@@ -95,6 +110,8 @@ data class Trip(
     val stopsS: Int = 0,
     /** How much [track] was thinned with age: 0 as recorded (~12 m), then see [es.makensi.hdyn.core.store.Retention]. */
     val detail: Int = 0,
+    /** Where the merged short stops were ([Stop]). */
+    val stops: List<Stop> = emptyList(),
 ) {
     val durationS: Int get() = ((end - start) / 1000).toInt()
     val effectiveMode: Mode get() = modeByUser ?: mode

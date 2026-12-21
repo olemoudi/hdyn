@@ -13,6 +13,9 @@ import es.makensi.hdyn.core.analysis.Summaries
 import es.makensi.hdyn.core.analysis.Summary
 import es.makensi.hdyn.core.analysis.TripFilter
 import es.makensi.hdyn.core.detect.Phase
+import es.makensi.hdyn.core.analysis.PlaceStats
+import es.makensi.hdyn.core.analysis.PlaceTime
+import es.makensi.hdyn.core.places.Places
 import es.makensi.hdyn.core.battery.BatteryCost
 import es.makensi.hdyn.core.model.Knowledge
 import es.makensi.hdyn.core.model.KnowledgeOps
@@ -170,6 +173,16 @@ class AppContainer(val app: Application) {
                 .onSuccess { DiagLog.i("Edit", "$what saved") }
                 .onFailure { DiagLog.e("Edit", "$what failed", it) }
         }
+    }
+
+    suspend fun ignoreSpot(lat: Double, lon: Double) = knowledge.update { KnowledgeOps.ignoreSpot(it, lat, lon) }
+
+    /** Time per place, counting the stay going on now. Cheap (rebuilt from trips); call per screen and minute. */
+    fun placeStats(now: Long = System.currentTimeMillis()): Map<String, PlaceStats> {
+        val s = tracker.state.value
+        val k = knowledge.value
+        val here = s.stay?.takeIf { s.phase == Phase.STAYING }?.let { Places.match(k.places, it.lat, it.lon)?.id }
+        return PlaceTime.stats(k, zone, now, here)
     }
 
     suspend fun saveAnchor(p: Place) = knowledge.update { KnowledgeOps.upsertAnchor(it, p) }

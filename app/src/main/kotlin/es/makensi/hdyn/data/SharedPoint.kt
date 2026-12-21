@@ -14,6 +14,8 @@ sealed interface SharedPoint {
     data class Found(val lat: Double, val lon: Double, val label: String?) : SharedPoint
     /** [unreachable]: a short link could not be followed (offline), rather than led nowhere. */
     data class Failed(val unreachable: Boolean) : SharedPoint
+    /** Open an existing place's dialog (a suggestion's "save it", the place screen's "edit"). */
+    data class EditPlace(val id: String) : SharedPoint
 }
 
 class SharedPoints(private val scope: CoroutineScope) {
@@ -45,6 +47,11 @@ class SharedPoints(private val scope: CoroutineScope) {
             }
         }
     }
+
+    /** A spot suggested by HDYN, on its way to a new anchor (no network, no parsing). */
+    fun newAt(lat: Double, lon: Double) { _flow.value = SharedPoint.Found(lat, lon, null) }
+
+    fun editPlace(id: String) { _flow.value = SharedPoint.EditPlace(id) }
 
     fun consume() { _flow.value = null }
 }

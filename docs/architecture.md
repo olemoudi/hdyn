@@ -50,6 +50,18 @@ opt-in (`Settings.mapTiles`, asked on first open; turning it off deletes the til
 inverted on the dark scheme; tap to pin, radius circle, other places faint, blue dot, address search via
 the platform `Geocoder`. Logs say which path was used, never the point or the text.
 
+**Time per place** (`analysis/PlaceTime`): stays are rebuilt from trips (arrive at A, the next trip leaves A;
+the stay going on now counts up to now; gaps > 14 days are not trusted) — nothing extra stored. Per place:
+9 weeks of hours, the average of complete weeks, last-4-weeks time and visits, usual arrival and leaving
+(medians). Shown on the place screen and as "this week, by place" on Places.
+**Suggested anchors**: a learnt place with ≥ 4 h over ≥ 3 visits in 4 weeks, or ≥ 6 visits however short
+(`Insight.SuggestPlace`); and **spots** (`analysis/Spots`): short stops merged into trips are kept as
+`Trip.stops` (position, duration, `visit` = walked or cycled next to it; vehicle on both sides = jam, light or
+platform, never counted); stops on foot within 100 m on ≥ 4 different days of 6 weeks, away from any place
+(also "not a place" ones), are suggested (`Insight.SuggestSpot`). "Save" opens the place dialog; "Not a
+place" ignores the place or stores an ignored place at the spot. Saved as an anchor, later visits stop being
+merged into trips and become stays.
+
 ## Analysis
 - Routes = trips between two known places; variants = mode family + path (Jaccard of ~250 m cells ≥ 0.45).
 - Head-to-head between variants on **trips that left within ±15 min on the same kind of day** (otherwise all

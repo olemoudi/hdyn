@@ -64,6 +64,10 @@ import es.makensi.hdyn.ui.components.EmptyState
 import es.makensi.hdyn.ui.components.HCard
 import es.makensi.hdyn.ui.components.SectionTitle
 import es.makensi.hdyn.ui.components.placeName
+import es.makensi.hdyn.ui.components.duration
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.mutableLongStateOf
 import es.makensi.hdyn.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
@@ -80,7 +84,7 @@ private data class Editing(val place: Place, val isNew: Boolean)
 private data class Picking(val draft: Place, val isNew: Boolean, val backToDialog: Boolean)
 
 @Composable
-fun PlacesScreen() {
+fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
     val ctx = LocalContext.current
     val c = ctx.container
     val scope = rememberCoroutineScope()
@@ -101,13 +105,26 @@ fun PlacesScreen() {
     fun newAnchor(lat: Double, lon: Double, radiusM: Int = 150, name: String? = null) =
         Place(id = c.newPlaceId(), lat = lat, lon = lon, radiusM = radiusM, anchor = true, name = name)
 
-    // A point shared from another app (or pasted): straight into a new anchor's dialog.
+    // A point shared from another app (or pasted, or a suggested spot): straight into a new anchor's dialog.
+    // A place to edit (a suggestion's "save it", the place screen's "edit"): its dialog.
     LaunchedEffect(shared) {
-        val p = shared as? SharedPoint.Found ?: return@LaunchedEffect
-        picking = null
-        editing = Editing(newAnchor(p.lat, p.lon, name = p.label), isNew = true)
-        c.sharedPoints.consume()
+        when (val p = shared) {
+            is SharedPoint.Found -> {
+                picking = null
+                editing = Editing(newAnchor(p.lat, p.lon, name = p.label), isNew = true)
+                c.sharedPoints.consume()
+            }
+            is SharedPoint.EditPlace -> {
+                picking = null
+                analysis.knowledge.places.firstOrNull { it.id == p.id }?.let { editing = Editing(it, isNew = false) }
+                c.sharedPoints.consume()
+            }
+            else -> Unit
+        }
     }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); now = System.currentTimeMillis() } }
+    val stats = remember(analysis.knowledge, now) { c.placeStats(now) }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -115,21 +132,23 @@ fun PlacesScreen() {
                 Text(stringResource(R.string.tab_places), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = Spacing.xl))
                 Text(stringResource(R.string.places_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            val week = es.makensi.hdyn.core.analysis.PlaceTime.thisWeek(stats).mapNotNull { (id, s) -> places.firstOrNull { it.id == id }?.let { it to s } }
+            if (week.isNotEmpty()) item { WeekCard(week) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(it)) } }
             item { SectionTitle(stringResource(R.string.places_anchors)) }
             if (anchors.isEmpty()) item { Text(stringResource(R.string.places_no_anchors), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(anchors, key = { it.id }) { p -> PlaceRow(p, places) { editing = Editing(p, false) } }
+            items(anchors, key = { it.id }) { p -> PlaceRow(p, places, stats[p.id]?.thisWeekS) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(p.id)) } }
             item { SectionTitle(stringResource(R.string.places_learnt)) }
             if (frequent.isEmpty()) {
                 item { EmptyState(Icons.Outlined.Place, stringResource(R.string.places_empty_title), stringResource(R.string.places_empty_body)) }
             }
-            items(frequent, key = { it.id }) { p -> PlaceRow(p, places) { editing = Editing(p, false) } }
+            items(frequent, key = { it.id }) { p -> PlaceRow(p, places, stats[p.id]?.thisWeekS) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(p.id)) } }
             if (occasional.isNotEmpty()) {
                 item {
                     TextButton(onClick = { showOccasional = !showOccasional }) {
                         Text(pluralStringResource(if (showOccasional) R.plurals.places_hide_occasional else R.plurals.places_show_occasional, occasional.size, occasional.size))
                     }
                 }
-                if (showOccasional) items(occasional, key = { it.id }) { p -> PlaceRow(p, places) { editing = Editing(p, false) } }
+                if (showOccasional) items(occasional, key = { it.id }) { p -> PlaceRow(p, places, stats[p.id]?.thisWeekS) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(p.id)) } }
             }
             item { Spacer(Modifier.height(96.dp)) }
         }
@@ -219,8 +238,30 @@ fun PlacesScreen() {
     }
 }
 
+/** Where this week's time went, place by place (top five). */
 @Composable
-private fun PlaceRow(p: Place, all: List<Place>, onClick: () -> Unit) {
+private fun WeekCard(week: List<Pair<Place, Long>>, onOpen: (String) -> Unit) {
+    HCard {
+        Text(stringResource(R.string.places_week_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        val max = week.first().second.coerceAtLeast(1)
+        for ((p, s) in week.take(5)) {
+            Row(
+                Modifier.fillMaxWidth().clickable { onOpen(p.id) }.padding(vertical = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+            ) {
+                Text(placeName(p), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(0.4f), maxLines = 1)
+                LinearProgressIndicator(
+                    progress = { s.toFloat() / max }, modifier = Modifier.weight(0.4f),
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
+                )
+                Text(duration(s), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.25f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaceRow(p: Place, all: List<Place>, weekS: Long?, onClick: () -> Unit) {
     val guess = remember(p, all) { Places.guessKind(p, all) }
     HCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
@@ -228,7 +269,9 @@ private fun PlaceRow(p: Place, all: List<Place>, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(placeName(p), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    pluralStringResource(R.plurals.place_visits, p.visits, p.visits) + (habit(p)?.let { " · $it" } ?: ""),
+                    pluralStringResource(R.plurals.place_visits, p.visits, p.visits) +
+                        (weekS?.takeIf { it >= 60 }?.let { " · " + stringResource(R.string.place_week_time, duration(it)) } ?: "") +
+                        (habit(p)?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (guess != null) {
