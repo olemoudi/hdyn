@@ -112,6 +112,10 @@ data class Trip(
     val detail: Int = 0,
     /** Where the merged short stops were ([Stop]). */
     val stops: List<Stop> = emptyList(),
+    /** The unseen first stretch was timed from its distance and the speed measured right after it. */
+    val startEstimated: Boolean = false,
+    /** The user said when they left ([startUncertaintyS] is then 0). */
+    val startByUser: Boolean = false,
 ) {
     val durationS: Int get() = ((end - start) / 1000).toInt()
     val effectiveMode: Mode get() = modeByUser ?: mode

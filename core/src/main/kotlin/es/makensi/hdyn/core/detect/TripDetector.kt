@@ -28,6 +28,8 @@ data class OpenTrip(
     val startUncertaintyS: Int,
     val fromLat: Double,
     val fromLon: Double,
+    /** Last time the phone was seen at the place left: the earliest the departure can be. */
+    val seenAt: Long? = null,
 )
 
 @Serializable
@@ -90,8 +92,11 @@ object TripDetector {
     const val SILENCE_MS = 30 * 60_000L
     const val MAX_TRIP_MS = 8 * 3_600_000L
     const val RECENT_WINDOW_MS = 20 * 60_000L
-    /** A motion hint older than this is forgotten. */
-    const val HINT_MAX_AGE_MS = 10 * 60_000L
+    /**
+     * A motion hint older than this is forgotten. Long, because a skipped probe (back-off) leaves the
+     * geofence to notice the departure, minutes later; a STILL in between clears the hint anyway.
+     */
+    const val HINT_MAX_AGE_MS = 60 * 60_000L
     private const val WALK_MPS = 1.4
     /** The fastest a departure can be assumed to have travelled when dating it (motorway). */
     private const val FAST_MPS = 30.0
@@ -101,8 +106,11 @@ object TripDetector {
     fun onActivity(s: DetectorState, e: ActivityEvent): DetectorState {
         if (!e.enter) return s
         val withLast = s.copy(lastActivity = e)
-        if (e.activity == Activity.STILL || s.phase == Phase.MOVING) return withLast
-        return withLast.copy(motionHintAt = e.t)
+        if (s.phase == Phase.MOVING) return withLast
+        // Still again (pottering about at home, then sitting down): that motion was no departure.
+        if (e.activity == Activity.STILL) return withLast.copy(motionHintAt = null)
+        // The first motion since standing still dates a departure: walking out, then the car.
+        return withLast.copy(motionHintAt = s.motionHintAt ?: e.t)
     }
 
     /**
@@ -181,7 +189,7 @@ object TripDetector {
             val latest = max(lastSeen, fix.t - (d / FAST_MPS * 1000).toLong())
             uncertaintyS = ((latest - lastSeen) / 1000).toInt()
         }
-        val trip = OpenTrip(start, uncertaintyS, stay.lat, stay.lon)
+        val trip = OpenTrip(start, uncertaintyS, stay.lat, stay.lon, seenAt = lastSeen)
         return Step(
             s.copy(phase = Phase.MOVING, trip = trip, recent = listOf(fix), motionHintAt = null),
             listOf(DetectorEvent.Started(start, uncertaintyS)),

@@ -22,6 +22,7 @@ class TrackingReceiver : BroadcastReceiver() {
                     when (intent.action) {
                         ACTION_GEOFENCE -> geofence(ctx, intent)
                         ACTION_ACTIVITY -> activity(ctx, intent)
+                        ACTION_PASSIVE -> passive(ctx, intent)
                     }
                 }
             } finally {
@@ -50,7 +51,18 @@ class TrackingReceiver : BroadcastReceiver() {
         ctx.container.tracker.onActivity(events)
     }
 
+    /** Other apps' positions: free. While the service tracks, its own fixes already flow; these would repeat them. */
+    private suspend fun passive(ctx: Context, intent: Intent) {
+        val result = com.google.android.gms.location.LocationResult.extractResult(intent) ?: return
+        val fixes = result.locations.mapNotNull { it.toFix() }
+        if (fixes.isEmpty()) return
+        PassiveWatch.received(ctx, fixes.size)
+        if (TrackingService.running) return
+        ctx.container.tracker.onPassive(fixes)
+    }
+
     companion object {
+        const val ACTION_PASSIVE = "es.makensi.hdyn.PASSIVE"
         const val ACTION_GEOFENCE = "es.makensi.hdyn.GEOFENCE"
         const val ACTION_ACTIVITY = "es.makensi.hdyn.ACTIVITY"
     }

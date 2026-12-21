@@ -81,6 +81,11 @@ fun TripDetailScreen(id: String, onBack: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     val settings by c.settings.flow.collectAsState()
     var askMap by remember { mutableStateOf(false) }
+    var askStart by remember { mutableStateOf(false) }
+    if (askStart && trip != null) StartPicker(trip, onDismiss = { askStart = false }) { newStart ->
+        askStart = false
+        c.edit("trip start set by user") { knowledge.update { es.makensi.hdyn.core.model.KnowledgeOps.setStart(it, trip.id, newStart) } }
+    }
     if (askMap) {
         // The same opt-in as the place picker's map, said for trips: OSM sees the areas a trip went through.
         AlertDialog(
@@ -118,8 +123,17 @@ fun TripDetailScreen(id: String, onBack: () -> Unit) {
                             )
                         }
                     }
-                    if (trip.startUncertaintyS > es.makensi.hdyn.core.analysis.Routes.MAX_START_DOUBT_S) {
-                        Text(stringResource(R.string.trip_start_doubt, duration(trip.startUncertaintyS)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    // How sure the departure is, and a way to say it when HDYN could not.
+                    val doubtful = trip.startUncertaintyS > es.makensi.hdyn.core.analysis.Routes.MAX_START_DOUBT_S
+                    when {
+                        trip.startByUser -> Text(stringResource(R.string.trip_start_by_user), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        doubtful -> Text(stringResource(R.string.trip_start_doubt, duration(trip.startUncertaintyS)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        trip.startEstimated -> Text(stringResource(R.string.trip_start_estimated, duration(trip.startUncertaintyS)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (doubtful || trip.startEstimated || trip.startByUser) {
+                        TextButton(onClick = { askStart = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                            Text(stringResource(if (doubtful) R.string.trip_start_ask else R.string.trip_start_fix))
+                        }
                     }
                     if (trip.stopsS > 0) {
                         Text(stringResource(R.string.trip_stops, duration(trip.stopsS)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -243,3 +257,35 @@ private fun TrackCanvas(trip: Trip, modes: ModeColors) {
         drawCircle(onSurface, radius = 7.dp.toPx(), center = p(pts.size - 1))
     }
 }
+
+/** "When did you leave?": a time on the trip's day, before it arrived. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun StartPicker(trip: Trip, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+    val ctx = LocalContext.current
+    val zone = java.time.ZoneId.systemDefault()
+    val at = java.time.Instant.ofEpochMilli(trip.start).atZone(zone)
+    val state = androidx.compose.material3.rememberTimePickerState(at.hour, at.minute, android.text.format.DateFormat.is24HourFormat(ctx))
+    // The day of the arrival; a time after the arrival's means the day before (a trip across midnight).
+    val endAt = java.time.Instant.ofEpochMilli(trip.end).atZone(zone)
+    var picked = endAt.withHour(state.hour).withMinute(state.minute).withSecond(0).withNano(0)
+    if (!picked.isBefore(endAt)) picked = picked.minusDays(1)
+    val ms = picked.toInstant().toEpochMilli()
+    val valid = ms < trip.end - 60_000 && trip.end - ms <= 6 * 3_600_000L
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.trip_start_pick_title)) },
+        text = {
+            Column {
+                androidx.compose.material3.TimeInput(state)
+                Text(
+                    stringResource(R.string.trip_start_pick_help, clock(trip.end)),
+                    style = MaterialTheme.typography.bodySmall, color = if (valid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onPick(ms) }, enabled = valid) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+

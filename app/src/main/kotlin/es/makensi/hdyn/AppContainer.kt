@@ -40,6 +40,7 @@ import es.makensi.hdyn.tracking.BatteryLedger
 import es.makensi.hdyn.tracking.Fences
 import es.makensi.hdyn.tracking.OneShotFix
 import es.makensi.hdyn.tracking.Permissions
+import es.makensi.hdyn.tracking.PassiveWatch
 import es.makensi.hdyn.tracking.Tracker
 import es.makensi.hdyn.tracking.TrackingService
 import es.makensi.hdyn.tracking.TripNotifications
@@ -130,6 +131,7 @@ class AppContainer(val app: Application) {
         if (settings.value.trackingPaused || !Permissions.canTrack(app)) return
         WatchdogWorker.schedule(app)
         ActivityWatch.ensure(app)
+        PassiveWatch.ensure(app)
         Fences.rearmIfStale(app)
         tracker.state.value.stay?.let { Fences.armStay(app, it.lat, it.lon) }
         if (tracker.state.value.phase == Phase.MOVING && !TrackingService.running) {
@@ -140,6 +142,7 @@ class AppContainer(val app: Application) {
     /** The app came to the screen: one cheap position so "where am I" is current (never GPS). */
     suspend fun onAppShown() {
         ledger.sample("shown")
+        maintain()
         steps.sample("shown")
         if (settings.value.trackingPaused || !Permissions.canTrack(app)) return
         if (tracker.state.value.phase == Phase.MOVING) return
@@ -153,6 +156,7 @@ class AppContainer(val app: Application) {
             TrackingService.stop(app, "paused")
             WatchdogWorker.cancel(app)
             ActivityWatch.stop(app)
+            PassiveWatch.stop(app)
             Fences.clear(app)
             tracker.reset()
             DiagLog.i("App", "tracking paused")
@@ -210,6 +214,13 @@ class AppContainer(val app: Application) {
      */
     suspend fun maintain() {
         val prefs = app.getSharedPreferences("maintenance", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("startsRefined", false)) {
+            knowledge.ensureLoaded()
+            val before = knowledge.value
+            val after = knowledge.update { KnowledgeOps.refineStoredStarts(it) }
+            DiagLog.i("Maintain", "doubtful departures re-timed: ${after.trips.count { it.startEstimated } - before.trips.count { it.startEstimated }}")
+            prefs.edit().putBoolean("startsRefined", true).apply()
+        }
         val today = java.time.LocalDate.now().toString()
         if (prefs.getString("compactedOn", null) == today) return
         knowledge.ensureLoaded()
@@ -240,6 +251,7 @@ class AppContainer(val app: Application) {
             "lastFix=${age(s.lastFixAt)} lastActivity=${s.lastActivity?.activity} ${age(s.lastActivity?.t)}",
             "fence: ${Fences.status(app)}",
             "activity transitions: ${ActivityWatch.status(app)}",
+            "passive positions: ${PassiveWatch.status(app)}",
             "permissions fine=${Permissions.fine(app)} background=${Permissions.background(app)} activity=${Permissions.activity(app)} batteryExempt=${Permissions.batteryExempt(app)} locationOn=${Permissions.locationOn(app)}" +
                 if (!Permissions.canTrack(app)) " — CANNOT TRACK" else "",
         )

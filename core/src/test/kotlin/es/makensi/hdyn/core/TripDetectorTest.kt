@@ -46,6 +46,37 @@ class TripDetectorTest {
     }
 
     @Test
+    fun `a motion hint survives a slow geofence but not a sit-down`() {
+        var (s, _) = feed(listOf(fix(0.0, 0.0), fix(30.0, 5.0)))
+        s = TripDetector.onActivity(s, ActivityEvent(31 * 60_000L, Activity.WALKING))
+        s = TripDetector.onActivity(s, ActivityEvent(33 * 60_000L, Activity.IN_VEHICLE))
+        // The departure is noticed 20 minutes later (the probe was skipped, the geofence was slow).
+        val (_, ev) = feed(listOf(fix(51.0, 2000.0)), s)
+        assertEquals(31 * 60_000L, ev.filterIsInstance<DetectorEvent.Started>().single().start, "the first motion dates it")
+
+        var (h, _) = feed(listOf(fix(0.0, 0.0), fix(30.0, 5.0)))
+        h = TripDetector.onActivity(h, ActivityEvent(31 * 60_000L, Activity.WALKING))
+        h = TripDetector.onActivity(h, ActivityEvent(32 * 60_000L, Activity.STILL))
+        assertEquals(null, h.motionHintAt, "pottering about and sitting down again is no departure")
+    }
+
+    @Test
+    fun `a late-noticed walk is timed from its pace, a bus caught nearby keeps its doubt`() {
+        val seen = 0L
+        // Noticed 400 m out, then walking 1.3 m/s for 6 minutes.
+        val walk = (0..24).map { Fix(30 * 60_000L + it * 15_000L, north(400.0 + it * 19.5), lon0, 8f) }
+        val open = es.makensi.hdyn.core.detect.OpenTrip(25 * 60_000L, 30 * 60, lat0, lon0, seenAt = seen)
+        val (refined, ok) = es.makensi.hdyn.core.detect.TripBuilder.refineStart(open, walk)
+        assertTrue(ok)
+        // 400 m at ~1.3 m/s ≈ 5 min before the first fix; doubt ≈ 35 % of that + 1 min.
+        assertEquals((30 - 5.1) * 60_000.0, refined.start.toDouble(), 20_000.0)
+        assertTrue(refined.startUncertaintyS in 120..200, "doubt ${refined.startUncertaintyS}")
+
+        val bus = (0..24).map { Fix(30 * 60_000L + it * 15_000L, north(300.0 + it * 120.0), lon0, 8f) }
+        assertEquals(false, es.makensi.hdyn.core.detect.TripBuilder.refineStart(open.copy(fromLat = lat0), bus).second)
+    }
+
+    @Test
     fun `the arrival is the first fix of the stay that ended the trip`() {
         val walk = (0..40).map { fix(1.0 + it * 0.25, it * 25.0) } // 1 km in 10 min
         val stay = (1..28).map { fix(11.0 + it * 0.25, 1000.0 + (it % 3) * 4.0) } // 7 min standing

@@ -83,7 +83,7 @@ class Engine(
             }
             is DetectorEvent.Ended -> {
                 val t = TripBuilder.build(
-                    id = "t" + e.trip.start.toString(36), trip = e.trip, end = e.end, toLat = e.toLat, toLon = e.toLon,
+                    id = "t" + e.trip.start.toString(36), trip0 = e.trip, end = e.end, toLat = e.toLat, toLon = e.toLon,
                     fixes = journal.fixes(), activities = journal.activities(), stops = stops(), timedOut = e.timedOut,
                 )
                 k = KnowledgeOps.addTrip(k, t, zone)

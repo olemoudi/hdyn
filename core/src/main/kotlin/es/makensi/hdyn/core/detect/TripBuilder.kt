@@ -50,9 +50,41 @@ object TripBuilder {
         val durS get() = ((toT - fromT) / 1000).toInt()
     }
 
+    /** Above this, the departure's doubt is worth narrowing from the track ([refineStart]). */
+    const val REFINE_ABOVE_S = 120
+    private const val REFINE_WINDOW_MS = 5 * 60_000L
+    private const val WALKING_MAX_MPS = 2.5
+    /** A vehicle first seen this close to the place left may have been waited for (a bus stop): keep the doubt. */
+    private const val VEHICLE_NEAR_M = 500.0
+
+    /**
+     * Learning to live with a late departure. What matters is the trip's duration, and only its first, unseen
+     * stretch is missing: its length is known (place left → first fix) and so is the pace right after (the
+     * first minutes of fixes). So the start becomes first fix − length / pace, with a doubt of ~35 % of that
+     * stretch plus a minute — small on foot. Not for a vehicle first seen near the place left (the wait at a
+     * stop would hide in the gap), nor before the last time the phone was seen there.
+     */
+    fun refineStart(trip: OpenTrip, fixes: List<Fix>): Pair<OpenTrip, Boolean> {
+        if (trip.startUncertaintyS <= REFINE_ABOVE_S) return trip to false
+        val moving = fixes.filter { it.t >= trip.start && it.accM <= 60f }.sortedBy { it.t }
+        val first = moving.firstOrNull() ?: return trip to false
+        val window = moving.takeWhile { it.t <= first.t + REFINE_WINDOW_MS }
+        val dt = (window.last().t - first.t) / 1000.0
+        if (window.size < 3 || dt < 60) return trip to false
+        val path = window.zipWithNext { a, b -> Geo.distanceM(a.lat, a.lon, b.lat, b.lon) }.sum()
+        val pace = (path / dt).coerceIn(0.7, 35.0)
+        val unseen = Geo.distanceM(trip.fromLat, trip.fromLon, first.lat, first.lon)
+        if (pace > WALKING_MAX_MPS && unseen <= VEHICLE_NEAR_M) return trip to false
+        val travelS = unseen / pace
+        val doubtS = (travelS * 0.35 + 60).toInt()
+        if (doubtS >= trip.startUncertaintyS) return trip to false
+        val start = maxOf(trip.seenAt ?: Long.MIN_VALUE, first.t - (travelS * 1000).toLong())
+        return trip.copy(start = start, startUncertaintyS = doubtS) to true
+    }
+
     fun build(
         id: String,
-        trip: OpenTrip,
+        trip0: OpenTrip,
         end: Long,
         toLat: Double,
         toLon: Double,
@@ -61,6 +93,7 @@ object TripBuilder {
         stops: StopLookup = StopLookup.NONE,
         timedOut: Boolean = false,
     ): Trip {
+        val (trip, estimated) = refineStart(trip0, fixes)
         val start = trip.start
         val pts = ArrayList<Fix>()
         pts += Fix(start, trip.fromLat, trip.fromLon, 20f)
@@ -111,6 +144,7 @@ object TripBuilder {
             start = start,
             end = end,
             startUncertaintyS = trip.startUncertaintyS,
+            startEstimated = estimated,
             fromLat = trip.fromLat,
             fromLon = trip.fromLon,
             toLat = toLat,

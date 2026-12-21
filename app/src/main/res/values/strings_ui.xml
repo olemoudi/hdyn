@@ -153,6 +153,12 @@
     <string name="variant_name_hint">e.g. By the ring road</string>
     <string name="variant_no_timing">No timed trips with this filter.</string>
     <string name="variant_range">half of the trips take %1$s–%2$s</string>
+    <string name="trip_start_ask">When did you leave?</string>
+    <string name="trip_start_fix">Correct the departure time</string>
+    <string name="trip_start_estimated">Departure estimated from your pace at the start (± %1$s).</string>
+    <string name="trip_start_by_user">Departure time set by you.</string>
+    <string name="trip_start_pick_title">Departure time</string>
+    <string name="trip_start_pick_help">Before the arrival at %1$s. The trip counts for comparisons again.</string>
     <string name="trip_start_doubt">The departure was noticed late (up to %1$s): this trip does not count for comparisons.</string>
     <string name="trip_stops">Includes %1$s stopped on the way</string>
     <string name="trip_legs">Legs</string>

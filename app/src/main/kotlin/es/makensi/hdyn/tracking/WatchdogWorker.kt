@@ -27,6 +27,7 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         if (c.settings.value.trackingPaused || !Permissions.canTrack(applicationContext)) return Result.success()
         Fences.rearmIfStale(applicationContext)
         ActivityWatch.ensure(applicationContext)
+        PassiveWatch.ensure(applicationContext)
         val fix = OneShotFix.get(applicationContext)
         if (fix != null) c.tracker.onFixes(listOf(fix), "watchdog") else DiagLog.i("Watchdog", "no position")
         c.tracker.onTick(System.currentTimeMillis())

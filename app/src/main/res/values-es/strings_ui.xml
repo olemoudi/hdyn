@@ -153,6 +153,12 @@
     <string name="variant_name_hint">p. ej. Por la M-30</string>
     <string name="variant_no_timing">Sin viajes medidos con este filtro.</string>
     <string name="variant_range">la mitad de los viajes tardan %1$s–%2$s</string>
+    <string name="trip_start_ask">¿A qué hora saliste?</string>
+    <string name="trip_start_fix">Corregir la hora de salida</string>
+    <string name="trip_start_estimated">Salida estimada por tu ritmo al empezar (± %1$s).</string>
+    <string name="trip_start_by_user">Hora de salida indicada por ti.</string>
+    <string name="trip_start_pick_title">Hora de salida</string>
+    <string name="trip_start_pick_help">Antes de la llegada a las %1$s. El viaje vuelve a contar para las comparaciones.</string>
     <string name="trip_start_doubt">La salida se detectó tarde (hasta %1$s): este viaje no cuenta para las comparaciones.</string>
     <string name="trip_stops">Incluye %1$s parado por el camino</string>
     <string name="trip_legs">Tramos</string>

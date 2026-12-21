@@ -59,6 +59,22 @@ class Tracker(
             .onFailure { DiagLog.w("Tracker", "state write failed: ${it.javaClass.simpleName}") }
     }
 
+    /**
+     * Other apps' positions ([PassiveWatch]) only confirm "still here" (they keep [StayAnchor.lastSeen] fresh,
+     * which dates a later departure). One that looks like a departure is not acted on: a location broadcast
+     * may not start the tracking service in the background; the geofence and activity transitions may.
+     */
+    suspend fun onPassive(fixes: List<Fix>) {
+        val s = _state.value
+        val stay = s.stay ?: return
+        if (s.phase != Phase.STAYING) return
+        val here = fixes.filter { f ->
+            f.accM <= 100f && es.makensi.hdyn.core.geo.Geo.distanceM(stay.lat, stay.lon, f.lat, f.lon) <=
+                es.makensi.hdyn.core.detect.TripDetector.STAY_RADIUS_M + minOf(f.accM.toDouble(), 50.0)
+        }
+        if (here.isNotEmpty()) onFixes(here, "passive")
+    }
+
     suspend fun onFixes(fixes: List<Fix>, source: String) = mutex.withLock {
         if (settings.value.trackingPaused || fixes.isEmpty()) return@withLock
         knowledge.ensureLoaded()

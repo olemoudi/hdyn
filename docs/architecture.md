@@ -28,6 +28,19 @@ A pure state machine over fixes (accuracy ≤ 150 m): UNKNOWN → STAYING → MO
 - A stop shorter than 12 min at an unknown spot followed by more travel is merged into one trip
   (`KnowledgeOps.merge`): a bus stop, a platform, a quick errand.
 
+### Late departures: timed anyway
+A departure noticed late (a skipped probe, a slow geofence) leaves a gap between "last seen there" and the
+first fix. What a trip needs is its *duration*, and only the first stretch is unseen: its length is known
+(place → first fix) and so is the pace of the next minutes. `TripBuilder.refineStart` times it from that
+(doubt ≈ 35 % of the stretch + 1 min), so a walk counts again; not for a vehicle first seen within 500 m (a
+wait at a stop could hide there). `Trip.startEstimated` marks it; trips stored before 0.1.7 are re-timed once
+from their track (`KnowledgeOps.refineStoredStarts`). The user can also set the departure
+(`KnowledgeOps.setStart`, `Trip.startByUser`). The gap itself shrinks: the first motion since standing still
+dates a departure for up to 60 min (a STILL clears it), and at rest **passive positions** (`PassiveWatch`:
+other apps' fixes, PRIORITY_PASSIVE, batched ≤ 10 min, no radio of HDYN's) keep "last seen" fresh — they only
+confirm the stay; departures are still noticed by the geofence and activity transitions (a location broadcast
+may not start the service in the background).
+
 ## Legs and modes (`TripBuilder`)
 Intervals between fixes → still / walk / bike / vehicle by speed (net of accuracy) and the activity
 reported at that moment; gaps > 90 s at > 4 m/s are a vehicle underground. Blips < 1 min are absorbed; still

@@ -119,6 +119,49 @@ object KnowledgeOps {
         return relink(k.copy(places = places, nextPlaceNumber = next))
     }
 
+    /**
+     * The same trip with another departure time: the track and the legs keep their clock times (they are
+     * stored as seconds since the start, so they shift), the first point stays at the place left.
+     */
+    fun withStart(t: Trip, newStart: Long, uncertaintyS: Int, estimated: Boolean, byUser: Boolean): Trip {
+        val shiftS = ((t.start - newStart) / 1000).toInt()
+        val pts = TrackCodec.decode(t.track)
+        val track = if (pts.isEmpty()) t.track else TrackCodec.encode(
+            listOf(pts.first().copy(tS = 0)) + pts.drop(1).map { it.copy(tS = (it.tS + shiftS).coerceAtLeast(1)) },
+        )
+        val legs = t.legs.mapIndexed { i, l ->
+            l.copy(fromS = if (i == 0) 0 else (l.fromS + shiftS).coerceAtLeast(0), toS = (l.toS + shiftS).coerceAtLeast(1))
+        }
+        return t.copy(
+            start = t.start - shiftS * 1000L, // whole seconds, so the track keeps its clock times exactly
+            startUncertaintyS = uncertaintyS, track = track, legs = legs,
+            stops = t.stops.map { it.copy(atS = it.atS + shiftS) },
+            startEstimated = estimated, startByUser = byUser,
+        )
+    }
+
+    /** The user says when they left: the trip is timed from there and counts again. */
+    fun setStart(k: Knowledge, tripId: String, newStart: Long): Knowledge =
+        k.copy(trips = k.trips.map { if (it.id == tripId && newStart < it.end) withStart(it, newStart, 0, estimated = false, byUser = true) else it })
+
+    /**
+     * Once, for trips stored before pace estimates (0.1.0–0.1.6): a doubtful departure is re-timed from the
+     * stored track the way [TripBuilder.refineStart] does with fresh fixes.
+     */
+    fun refineStoredStarts(k: Knowledge): Knowledge {
+        var changed = false
+        val trips = k.trips.map { t ->
+            if (t.startByUser || t.startEstimated || t.startUncertaintyS <= TripBuilder.REFINE_ABOVE_S) return@map t
+            val pts = TrackCodec.decode(t.track)
+            if (pts.size < 4) return@map t
+            val fixes = pts.drop(1).map { Fix(t.start + it.tS * 1000L, it.lat, it.lon, 10f) }
+            val open = es.makensi.hdyn.core.detect.OpenTrip(t.start, t.startUncertaintyS, t.fromLat, t.fromLon, seenAt = t.start - t.startUncertaintyS * 1000L)
+            val (r, ok) = TripBuilder.refineStart(open, fixes)
+            if (!ok) t else { changed = true; withStart(t, r.start, r.startUncertaintyS, estimated = true, byUser = false) }
+        }
+        return if (changed) k.copy(trips = trips) else k
+    }
+
     /** "Not a place" for a spot that is no place yet: remembered as an ignored place, never suggested again. */
     fun ignoreSpot(k: Knowledge, lat: Double, lon: Double): Knowledge =
         k.copy(places = k.places + Place(id = newPlaceId(k), lat = lat, lon = lon, radiusM = 100, ignored = true), nextPlaceNumber = k.nextPlaceNumber + 1)
