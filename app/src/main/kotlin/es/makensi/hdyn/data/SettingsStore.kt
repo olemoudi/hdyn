@@ -24,6 +24,11 @@ data class Settings(
      * looked at (never the phone's position or tracks). Off until the user turns it on in the picker or Settings.
      */
     val mapTiles: Boolean = false,
+    /**
+     * Opt-in: compare the usual routes with the map's ways. Streets are downloaded from OpenStreetMap by grid
+     * tiles, charging and on Wi-Fi only, and deleted once compared; the ways are worked out on the phone.
+     */
+    val compareWithMap: Boolean = false,
     /** Owner/name of the user's private repository for the encrypted backup. */
     val backupRepo: String = "",
     val backupPath: String = "hdyn/knowledge.hdyn",
@@ -35,7 +40,11 @@ data class Settings(
     val archiveHashes: Map<String, String> = emptyMap(),
     /** The old one-file backup was removed from the repository after the first release-asset backup. */
     val oldFormatCleaned: Boolean = false,
-    val notifyTripEnd: Boolean = true,
+    /**
+     * A note at the end of each trip. Off unless asked for: HDYN speaks when it has something to suggest.
+     * Replaced `notifyTripEnd` (on by default until 0.1.7), ignored if found.
+     */
+    val tripEndNote: Boolean = false,
     /** "Did you notice?": a silent notification when HDYN finds something new, at most one a day. */
     val notifyInsights: Boolean = true,
     /** Insight ids already notified (newest last, capped), so each is told once. */

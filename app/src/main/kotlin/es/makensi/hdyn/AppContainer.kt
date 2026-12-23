@@ -46,6 +46,9 @@ import es.makensi.hdyn.tracking.TrackingService
 import es.makensi.hdyn.tracking.TripNotifications
 import es.makensi.hdyn.tracking.WatchdogWorker
 import es.makensi.hdyn.transit.StopsRepo
+import es.makensi.hdyn.core.roads.MapAdvice
+import es.makensi.hdyn.roads.RoadsRepo
+import es.makensi.hdyn.roads.RoadsWorker
 import es.makensi.hdyn.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -66,6 +69,8 @@ data class Analysis(
     val routes: List<Route> = emptyList(),
     val insights: List<Insight> = emptyList(),
     val summary: Summary? = null,
+    /** What the map says, by [Route.key]; empty unless the user turned it on. */
+    val map: Map<String, MapAdvice> = emptyMap(),
     val ready: Boolean = false,
 )
 
@@ -77,6 +82,7 @@ class AppContainer(val app: Application) {
     val knowledge = KnowledgeRepo(app.filesDir)
     val ledger = BatteryLedger(app)
     val stops = StopsRepo(File(app.filesDir, "stops.json"), Http.client, scope) { settings.value.transitStops }
+    val roads = RoadsRepo(File(app.filesDir, "mapchecks.json"), File(app.cacheDir, "roads"), Http.client, enabled = { settings.value.compareWithMap })
     val tracker = Tracker(app, knowledge, settings, stops)
     val backupRemote = BackupRemote(Http.client, token = { secrets.githubToken() })
     val steps = StepsStore(app, File(app.filesDir, "steps.json"))
@@ -85,10 +91,12 @@ class AppContainer(val app: Application) {
     val zone: ZoneId get() = ZoneId.systemDefault()
 
     // Only the settings analysis reads: other settings writes (backup times, notified insights) must not redo it.
-    val analysis: StateFlow<Analysis> = combine(knowledge.flow, settings.flow.map { it.dismissedInsights }.distinctUntilChanged()) { k, dismissed ->
+    val analysis: StateFlow<Analysis> = combine(knowledge.flow, settings.flow.map { it.dismissedInsights }.distinctUntilChanged(), roads.flow) { k, dismissed, checks ->
         val routes = Routes.of(k, zone)
         val now = System.currentTimeMillis()
-        Analysis(k, routes, Insights.of(k, routes, zone, dismissed, now), Summaries.weekly(k, zone, now), ready = true)
+        val byRoute = checks.associateBy { it.routeKey }
+        val advice = routes.mapNotNull { MapAdvice.of(it, byRoute[it.key]) }
+        Analysis(k, routes, Insights.of(k, routes, zone, dismissed, now, advice), Summaries.weekly(k, zone, now), advice.associateBy { it.route.key }, ready = true)
     }.stateIn(scope, SharingStarted.Eagerly, Analysis())
 
     init {
@@ -126,6 +134,14 @@ class AppContainer(val app: Application) {
         return Routes.route(from, to, trips, k.variantNames, zone, filter)
     }
 
+    fun routesNow(): List<Route> = Routes.of(knowledge.value, zone)
+
+    /** "Compare with the map": on schedules the daily check (charging, Wi-Fi); off deletes all it left. */
+    suspend fun setCompareWithMap(on: Boolean) {
+        settings.update { it.copy(compareWithMap = on) }
+        if (on) RoadsWorker.schedule(app) else { RoadsWorker.cancel(app); roads.clear() }
+    }
+
     /** Everything that watches for trips: called on start, boot, permission grants and un-pausing. */
     suspend fun armTracking() {
         if (settings.value.trackingPaused || !Permissions.canTrack(app)) return
@@ -135,7 +151,7 @@ class AppContainer(val app: Application) {
         Fences.rearmIfStale(app)
         tracker.state.value.stay?.let { Fences.armStay(app, it.lat, it.lon) }
         if (tracker.state.value.phase == Phase.MOVING && !TrackingService.running) {
-            TrackingService.start(app, TrackingService.Mode.TRACK, "resume")
+            TrackingService.start(app, "resume")
         }
     }
 
@@ -274,6 +290,8 @@ class AppContainer(val app: Application) {
             "last trips: " + k.trips.takeLast(5).joinToString { "${it.id.takeLast(6)} ${it.durationS / 60}m ${it.mode} doubt=${it.startUncertaintyS}s" },
             "transit stops opt-in=${st.transitStops} tiles=${stops.tileCount()}",
             "map tiles opt-in=${st.mapTiles}",
+            "compare with map opt-in=${st.compareWithMap} answers=${roads.flow.value.groupingBy { it.status }.eachCount()} stored=${roads.sizeBytes() / 1024} KB" +
+                " lastRun=${roads.lastRun?.let { age(it.first) + " " + it.second } ?: "-"} due=${es.makensi.hdyn.core.roads.MapChecks.due(analysis.value.routes, roads.flow.value, now).size}",
             steps.flow.value.let { d ->
                 val today = java.time.LocalDate.now()
                 "steps sensor=${StepCounter.available(app)} today=${d[today] ?: 0} days=${d.size} lastReading=${age(steps.lastReadingAt().takeIf { it > 0 })}"
@@ -286,6 +304,7 @@ class AppContainer(val app: Application) {
 
     fun scheduleBackground() {
         BackupWorker.schedule(app)
+        if (settings.value.compareWithMap) RoadsWorker.schedule(app)
     }
 }
 

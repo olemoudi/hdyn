@@ -190,6 +190,7 @@ private fun InsightCard(i: Insight, nav: Nav) {
         is Insight.Trend -> Detail.RouteD(i.route.from.id, i.route.to.id)
         is Insight.AlreadyBest -> Detail.RouteD(i.route.from.id, i.route.to.id)
         is Insight.GoodTiming -> Detail.RouteD(i.d.route.from.id, i.d.route.to.id)
+        is Insight.MapRoute -> Detail.RouteD(i.advice.route.from.id, i.advice.route.to.id)
         is Insight.SuggestPlace -> Detail.PlaceD(i.place.id)
         is Insight.SuggestSpot -> null
         is Insight.PlaceGuess -> null

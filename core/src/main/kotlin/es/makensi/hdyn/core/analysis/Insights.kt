@@ -80,6 +80,12 @@ sealed interface Insight {
         override val weight = 2_500
     }
 
+    /** The map knows a way the user has not tried that should be quicker, or clearly shorter. */
+    data class MapRoute(val advice: es.makensi.hdyn.core.roads.MapAdvice, val p: es.makensi.hdyn.core.roads.MapAdvice.Proposal) : Insight {
+        override val id = "map:${advice.route.key}:${advice.own.key}:${if (p.byDistance) "short" else "fast"}"
+        override val weight = maxOf(p.savedS, 60)
+    }
+
     data class PlaceGuess(val place: Place, val kind: PlaceKind) : Insight {
         override val id = "placeguess:${place.id}:$kind"
         override val weight = 10_000 // asking costs one tap and makes everything else better
@@ -112,8 +118,11 @@ object Insights {
     const val SUGGEST_TIME_VISITS = 3
     const val SUGGEST_VISITS = 6
 
-    fun of(k: Knowledge, routes: List<Route>, zone: ZoneId, dismissed: Set<String> = emptySet(), now: Long? = null): List<Insight> {
+    fun of(k: Knowledge, routes: List<Route>, zone: ZoneId, dismissed: Set<String> = emptySet(), now: Long? = null,
+        map: List<es.makensi.hdyn.core.roads.MapAdvice> = emptyList(),
+    ): List<Insight> {
         val out = ArrayList<Insight>()
+        for (a in map) a.best?.let { out += Insight.MapRoute(a, it) }
         val guessed = HashSet<String>()
         for (p in k.places) {
             val kind = Places.guessKind(p, k.places) ?: continue

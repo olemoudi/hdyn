@@ -7,6 +7,7 @@ import com.google.android.gms.location.ActivityTransitionResult
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingEvent
 import es.makensi.hdyn.container
+import es.makensi.hdyn.core.detect.Phase
 import es.makensi.hdyn.diag.DiagLog
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -37,9 +38,13 @@ class TrackingReceiver : BroadcastReceiver() {
         val fix = ev.triggeringLocation?.toFix()
         DiagLog.i("Fences", "transition ${ev.geofenceTransition} acc=${fix?.accM?.toInt()}")
         if (ev.geofenceTransition == Geofence.GEOFENCE_TRANSITION_EXIT) {
-            TrackingService.start(ctx, TrackingService.Mode.PROBE, "geofence-exit")
+            // The exit's own position usually settles it, and starts the service while Android still allows it.
+            val tracker = ctx.container.tracker
+            fix?.let { tracker.onFixes(listOf(it), "geofence") }
+            if (tracker.state.value.phase != Phase.MOVING) QuietCheckWorker.start(ctx, "geofence-exit", strong = true)
+        } else {
+            fix?.let { ctx.container.tracker.onFixes(listOf(it), "geofence") }
         }
-        fix?.let { ctx.container.tracker.onFixes(listOf(it), "geofence") }
     }
 
     private suspend fun activity(ctx: Context, intent: Intent) {

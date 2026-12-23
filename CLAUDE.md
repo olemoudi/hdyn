@@ -10,10 +10,13 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
 - **Privacy first: nothing goes to any cloud.** Network is only: GitHub (update checks; the user's own
   encrypted backup as release assets of a private repo they configure, three kept) and, opt-in, OpenStreetMap Overpass for transit stops
   by ~5 km tiles; opt-in, OpenStreetMap map tiles in the place picker (the areas looked at, after a consent
-  screen; the owner chose this 2026-12-20). On the user's explicit action only: address search through the
+  screen; the owner chose this 2026-12-20); opt-in, streets by grid tiles from Overpass to compare routes with the
+  map (routing on the phone; the owner asked for it 2026-12-23). On the user's explicit action only: address search through the
   platform geocoder (the typed text) and following a shared map short link's redirects. Never add analytics,
   crash upload, or anything that sends the phone's position or tracks.
 - **Automatic**: the user never starts/stops a trip. Detection from movement patterns only.
+- **Quiet**: notifications are for relevant suggestions only ("did you notice?"). No status or "checking" ones;
+  Android forces one while a confirmed trip is measured, nothing more.
 - **An analyst of every movement** within a **very discreet daily battery budget**: keep every trip (also
   loops and trips between occasional places), learn places without being told, look for medium/long-term
   patterns. Raw positions never outlive their trip: a trip keeps a simplified track (~12 m) and legs.
@@ -24,11 +27,11 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
   machine, TripBuilder legs + car/transit classification with reasons, Engine = detector+journal+builder+
   knowledge), `places/`, `analysis/` (Routes/variants/head-to-head comparison matched by departure time,
   Insights, Summaries), `model/` (Model, KnowledgeOps), `store/` (KnowledgeCodec, BackupPayload),
-  `crypto/BackupCrypto`, `transit/Stops`, `demo/Simulator` (synthetic weeks through the real Engine:
+  `crypto/BackupCrypto`, `transit/Stops`, `roads/` (street graph, router, map advice), `demo/Simulator` (synthetic weeks through the real Engine:
   end-to-end tests and the debug build's demo data).
-- `:app` — `tracking/` (Tracker, TrackingService, Fences, ActivityWatch, WatchdogWorker, BatteryLedger),
+- `:app` — `tracking/` (Tracker, TrackingService, QuietCheck, Fences, ActivityWatch, WatchdogWorker, BatteryLedger),
   `data/` (SettingsStore, KnowledgeRepo, SecretsStore/SecretBox, Durable), `backup/` (BackupManager →
-  GitHub contents API), `transit/StopsRepo`, `diag/`, `update/`, `ui/`. Manual DI in `AppContainer`.
+  GitHub contents API), `transit/StopsRepo`, `roads/RoadsRepo`, `diag/`, `update/`, `ui/`. Manual DI in `AppContainer`.
 - `docs/architecture.md` — how tracking, detection, classification and analysis work and why (read before
   touching `detect/` or `tracking/`); `docs/releases.md`; `docs/diagnostics.md`.
 
@@ -41,7 +44,7 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
 - `Knowledge` is the backup: fields are additive with defaults; `@SerialName`s of Mode/Reason/PlaceKind are
   frozen (on disk and in backups). Bump `Knowledge.VERSION` only with a migration; a newer file is refused.
 - Battery: nothing polls at rest (geofence + activity transitions + 30-min watchdog). GPS only in
-  `TrackingService` TRACK mode, inside the daily GPS budget of the user's `PowerLevel` (off the charger),
+  `TrackingService`, inside the daily GPS budget of the user's `PowerLevel` (off the charger),
   accounted in `BatteryLedger` and shown as an estimated % of battery (`BatteryCost`, see architecture).
   Any new background work must state its cost and show in diagnostics.
 - Long-term: everything must stay bounded for years (`Retention`, `BackupSplit`, capped caches). New data

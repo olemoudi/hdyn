@@ -6,8 +6,13 @@ Lessons taken from rwilco (battery) and znhr (reliability).
 | State | What runs | Cost |
 |---|---|---|
 | At a stay | Geofence EXIT r=150 m around the stay (Play Services), activity transitions (WALKING/RUNNING/ON_BICYCLE/IN_VEHICLE/STILL enter), watchdog every 30 min (cached position, else one Wi-Fi/cell fix) | ~0: no GPS, no polling |
-| Something said "moving" | `TrackingService` PROBE: Wi-Fi/cell every 15 s, max 5 min | small; after 2 empty probes in an hour, walking events are ignored for that hour (the geofence still works) |
-| Departure confirmed | TRACK: GPS every 10 s until arrival; no fix for 3 min (metro) → Wi-Fi/cell every 30 s; below 20 % battery or past the daily GPS budget → Wi-Fi/cell only | the only real cost, bounded by `gpsBudgetMin` and logged per day in `BatteryLedger` |
+| Something said "moving" | `QuietCheckWorker`: up to 3 single Wi-Fi/cell positions (30 s, 2 min, 5 min), **no service, so no notification** | tiny; after 2 empty rounds in an hour, walking events are ignored for that hour (the geofence still works) |
+| Departure confirmed | `TrackingService`: GPS every 10 s until arrival; no fix for 3 min (metro) → Wi-Fi/cell every 30 s; below 20 % battery or past the daily GPS budget → Wi-Fi/cell only | the only real cost, bounded by `gpsBudgetMin` and logged per day in `BatteryLedger` |
+
+**Quiet by default** (the owner, 2026-12-23): HDYN notifies to suggest something relevant, nothing else. The one
+exception is Android's: a service reading positions must show a notification, so it runs only during a confirmed
+trip. The end-of-trip note is off unless turned on (`Settings.tripEndNote`). A departure confirmed by a quiet
+check starts the service from the background, which needs the battery-optimisation exemption; a geofence exit does not.
 
 Starting the foreground service from the background is allowed by Android for geofence and activity
 transition events and for apps exempt from battery optimisation (the setup asks for it). The service,
@@ -94,6 +99,23 @@ merged into trips and become stays.
   important insight not told yet goes out as one silent notification, at most one a day, never while the app
   is open (`AppContainer.tellNewInsight`, `Settings.notifiedInsights`).
 
+## Compared with the map (`core/roads`, `roads/RoadsRepo`)
+Opt-in (`Settings.compareWithMap`). Is there a better way the user has never tried?
+- **Privacy**: streets come from OpenStreetMap (Overpass) by fixed grid tiles (`RoadTile`: 0.05°; main roads by
+  0.25° for the middle of drives > 12 km), in random order. The set of tiles does show the general area
+  travelled; never places, tracks or endpoints. Routing is done on the phone (`RoadGraph`, Dijkstra over
+  directed street pieces: one-ways, access, forbidden turns, lights and turns cost time).
+- **Battery**: `RoadsWorker`, daily at most, only charging and on unmetered Wi-Fi, ≤ 7 min and ≤ 40 tiles a run;
+  a busy server is retried 10, 20, 40… min later (5 times), keeping the tiles already downloaded.
+  A route is looked up once and again after 180 days (30 if the usual way changed, or if a place moved).
+- **Storage**: tiles are gzipped in `cacheDir/roads` (≤ 40 MB) only while work is pending, then deleted. Kept:
+  `mapchecks.json`, ≤ 40 routes at 1–3 KB each; not in the backup (derived).
+- **Honest times**: the user's track is laid on the same streets (`follow`; no fit → no verdict), and the ratio
+  between its real time and its empty-road time scales the saving. A drive counts parking to parking. Suggested
+  (`MapAdvice`, `Insight.MapRoute`) from 2 min (1 on foot) and 8 %, or 500 m (150) and 12 % shorter in about the
+  same time — and only if no trip went that way: once tried, real times decide. Not known: traffic, roadworks,
+  restricted zones (the card says so). Public transport is not compared (no timetables).
+
 ## Battery
 The user picks Low / Medium / High (`PowerLevel`: 20 / 45 / 90 min of GPS a day off the charger); each shows
 the most a day can cost. Android gives no per-app drain, so HDYN's share is an **estimate**
@@ -129,6 +151,7 @@ phone on you count.
   then rename/delete, so a failure never leaves no backup. An empty repository gets a README (a release needs
   a commit to tag). Restore lets the user pick one. The old format (0.1.0–0.1.2: a file in the repo, plus
   `BackupSplit` yearly archives) is still restorable and is deleted after the first release-asset backup.
+- Map answers ≤ 40 routes; streets deleted after each comparison.
 - Caches: transit stops ≤ 120 tiles (refetched after a year), map tiles ≤ 40 MB, diagnostic log 2×256 KB,
   battery ledger 14 days, notified insight ids ≤ 300.
 

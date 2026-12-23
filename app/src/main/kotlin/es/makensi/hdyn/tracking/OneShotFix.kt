@@ -18,25 +18,25 @@ import kotlin.coroutines.resume
  */
 object OneShotFix {
     @SuppressLint("MissingPermission")
-    suspend fun get(ctx: Context, allowGps: Boolean = false, maxCacheAgeMs: Long = 10 * 60_000L): Fix? {
+    suspend fun get(ctx: Context, allowGps: Boolean = false, maxCacheAgeMs: Long = 10 * 60_000L, maxUpdateAgeMs: Long = 5 * 60_000L): Fix? {
         if (!Permissions.fine(ctx)) return null
         val fused = LocationServices.getFusedLocationProviderClient(ctx)
         val cached = withTimeoutOrNull(3_000) {
             suspendCancellableCoroutine { k -> fused.lastLocation.addOnCompleteListener { k.resume(if (it.isSuccessful) it.result else null) } }
         }
         cached?.toFix()?.takeIf { System.currentTimeMillis() - it.t < maxCacheAgeMs && it.accM <= 100 }?.let { return it }
-        return current(ctx, Priority.PRIORITY_BALANCED_POWER_ACCURACY)
-            ?: if (allowGps) current(ctx, Priority.PRIORITY_HIGH_ACCURACY) else null
+        return current(ctx, Priority.PRIORITY_BALANCED_POWER_ACCURACY, maxUpdateAgeMs)
+            ?: if (allowGps) current(ctx, Priority.PRIORITY_HIGH_ACCURACY, maxUpdateAgeMs) else null
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun current(ctx: Context, priority: Int): Fix? {
+    private suspend fun current(ctx: Context, priority: Int, maxUpdateAgeMs: Long): Fix? {
         val fused = LocationServices.getFusedLocationProviderClient(ctx)
         val cts = CancellationTokenSource()
         val req = CurrentLocationRequest.Builder()
             .setPriority(priority)
             .setDurationMillis(10_000)
-            .setMaxUpdateAgeMillis(5 * 60_000)
+            .setMaxUpdateAgeMillis(maxUpdateAgeMs)
             .build()
         return withTimeoutOrNull(12_000) {
             suspendCancellableCoroutine { k ->

@@ -108,8 +108,8 @@ class Tracker(
             DiagLog.i("Tracker", "walking ignored: ${emptyProbes.size} empty probes in the last hour (geofence still armed)")
             return@withLock
         }
-        DiagLog.i("Tracker", "activity ${moving.activity} entered → probe")
-        TrackingService.start(ctx, TrackingService.Mode.PROBE, "activity:${moving.activity}")
+        DiagLog.i("Tracker", "activity ${moving.activity} entered")
+        QuietCheckWorker.start(ctx, "activity:${moving.activity}", strong = !onFoot)
     }
 
     suspend fun onTick(now: Long) = mutex.withLock {
@@ -121,10 +121,10 @@ class Tracker(
         save(out.state)
     }
 
-    /** A probe ended without a departure: counted for the walking back-off. */
+    /** The quiet checks ended without a departure: counted for the walking back-off. */
     fun probeFoundNothing() {
         synchronized(emptyProbes) { emptyProbes.addLast(System.currentTimeMillis()) }
-        DiagLog.i("Tracker", "probe ended: still at the stay")
+        DiagLog.i("Tracker", "quiet checks ended: still at the stay")
     }
 
     /** Forget the trip in progress and the stay (pause, restore). */
@@ -137,12 +137,12 @@ class Tracker(
         for (e in events) when (e) {
             is DetectorEvent.Started -> {
                 DiagLog.i("Tracker", "trip started (dated ${(System.currentTimeMillis() - e.start) / 1000}s ago, doubt ${e.uncertaintyS}s) via $source")
-                TrackingService.start(ctx, TrackingService.Mode.TRACK, "departure")
+                TrackingService.start(ctx, "departure")
             }
             is DetectorEvent.Ended -> {
                 DiagLog.i("Tracker", "trip ended ${(e.end - e.trip.start) / 60_000} min timedOut=${e.timedOut} legs=${trip?.legs?.size} mode=${trip?.mode}")
                 _lastTrip.value = trip
-                if (trip != null && settings.value.notifyTripEnd && !e.timedOut) TripNotifications.ended(ctx, trip)
+                if (trip != null && settings.value.tripEndNote && !e.timedOut) TripNotifications.ended(ctx, trip)
                 TrackingService.stop(ctx, "arrived")
             }
             is DetectorEvent.Cancelled -> {

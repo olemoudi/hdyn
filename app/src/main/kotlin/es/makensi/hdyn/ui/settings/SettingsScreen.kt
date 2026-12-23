@@ -101,7 +101,7 @@ fun SettingsScreen(nav: Nav) {
                 }
             }
             Text(stringResource(R.string.set_power_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SwitchRow(stringResource(R.string.set_notify), stringResource(R.string.set_notify_sub), s.notifyTripEnd) { v -> scope.launch { c.settings.update { it.copy(notifyTripEnd = v) } } }
+            SwitchRow(stringResource(R.string.set_notify), stringResource(R.string.set_notify_sub), s.tripEndNote) { v -> scope.launch { c.settings.update { it.copy(tripEndNote = v) } } }
             SwitchRow(stringResource(R.string.set_notify_insights), stringResource(R.string.set_notify_insights_sub), s.notifyInsights) { v -> scope.launch { c.settings.update { it.copy(notifyInsights = v) } } }
         }
 
@@ -123,6 +123,15 @@ fun SettingsScreen(nav: Nav) {
                     c.settings.update { it.copy(mapTiles = v) }
                     if (!v) withContext(Dispatchers.IO) { java.io.File(ctx.cacheDir, "osmdroid").deleteRecursively() }
                 }
+            }
+        }
+
+        SectionTitle(stringResource(R.string.mapcmp_title))
+        HCard {
+            var ask by remember { mutableStateOf(false) }
+            if (ask) es.makensi.hdyn.ui.routes.CompareConsent(onDismiss = { ask = false })
+            SwitchRow(stringResource(R.string.set_mapcmp_switch), stringResource(R.string.set_mapcmp_sub), s.compareWithMap) { v ->
+                if (v) ask = true else c.edit("compare with map off") { setCompareWithMap(false) }
             }
         }
 
@@ -240,7 +249,7 @@ fun DiagnosticsRoute(onBack: () -> Unit) {
     val c = ctx.container
     DiagnosticsScreen(
         buildReport = {
-            collectDiagnostics(ctx.applicationContext as Application, listOf("watchdog", "backup-daily", "update-periodic"), c::diagSections).render()
+            collectDiagnostics(ctx.applicationContext as Application, listOf("watchdog", "backup-daily", "update-periodic", "roads-daily"), c::diagSections).render()
         },
         onBack = onBack,
     )

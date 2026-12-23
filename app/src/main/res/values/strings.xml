@@ -6,7 +6,6 @@
     <string name="ch_trips">Finished trips</string>
     <string name="ch_trips_desc">A quiet note when a trip ends</string>
     <string name="notif_measuring">Measuring a trip</string>
-    <string name="notif_checking">Checking whether you are on the move</string>
     <plurals name="notif_trip_minutes">
         <item quantity="one">Trip: %1$d min · %2$s</item>
         <item quantity="other">Trip: %1$d min · %2$s</item>

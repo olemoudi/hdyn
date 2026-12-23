@@ -5,7 +5,6 @@
     <string name="ch_trips">Trayectos terminados</string>
     <string name="ch_trips_desc">Un aviso discreto al acabar un trayecto</string>
     <string name="notif_measuring">Midiendo un trayecto</string>
-    <string name="notif_checking">Comprobando si te estás moviendo</string>
     <plurals name="notif_trip_minutes">
         <item quantity="one">Trayecto: %1$d min · %2$s</item>
         <item quantity="many">Trayecto: %1$d min · %2$s</item>

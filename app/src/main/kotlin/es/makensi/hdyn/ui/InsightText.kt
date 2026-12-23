@@ -66,6 +66,16 @@ object InsightText {
                         variantName(ctx, d.variant), time, delta(ctx, d.deltaS),
                     )
             }
+            is Insight.MapRoute -> {
+                val r = i.advice.route
+                val route = ctx.getString(R.string.route_from_to, placeName(ctx, r.from), placeName(ctx, r.to))
+                val own = variantName(ctx, i.advice.own)
+                if (i.p.byDistance) {
+                    ctx.getString(R.string.ins_map_short_title) to ctx.getString(R.string.ins_map_short_body, route, distance(ctx, i.p.savedM), own)
+                } else {
+                    ctx.getString(R.string.ins_map_fast_title) to ctx.getString(R.string.ins_map_fast_body, route, delta(ctx, i.p.savedS), own)
+                }
+            }
             is Insight.SuggestPlace -> {
                 val name = placeName(ctx, i.place)
                 val near = near(ctx, i.near)

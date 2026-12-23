@@ -34,7 +34,7 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         if (c.tracker.state.value.phase != Phase.MOVING) c.maintain() // at rest only: never compete with a trip
         if (c.tracker.state.value.phase == Phase.MOVING && !TrackingService.running) {
             DiagLog.i("Watchdog", "moving without the service: starting it")
-            TrackingService.start(applicationContext, TrackingService.Mode.TRACK, "watchdog")
+            TrackingService.start(applicationContext, "watchdog")
         }
         return Result.success()
     }

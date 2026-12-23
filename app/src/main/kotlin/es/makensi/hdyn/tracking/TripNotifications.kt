@@ -43,16 +43,17 @@ object TripNotifications {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    fun tracking(ctx: Context, measuring: Boolean, since: Long): Notification =
+    /** Android shows this while a service reads positions: only during a confirmed trip, and as late as it allows. */
+    fun tracking(ctx: Context, since: Long): Notification =
         NotificationCompat.Builder(ctx, CH_TRACKING)
             .setSmallIcon(R.drawable.ic_stat_hdyn)
-            .setContentTitle(ctx.getString(if (measuring) R.string.notif_measuring else R.string.notif_checking))
+            .setContentTitle(ctx.getString(R.string.notif_measuring))
             .setWhen(if (since > 0) since else System.currentTimeMillis())
-            .setUsesChronometer(measuring)
+            .setUsesChronometer(true)
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(open(ctx))
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
             .build()
 
     fun update(ctx: Context, n: Notification) {
