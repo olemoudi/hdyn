@@ -1,10 +1,13 @@
 {
-  "versionCode": 8,
-  "versionName": "0.1.7-alpha",
-  "tag": "v0.1.7-alpha",
-  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.7-alpha/hdyn.apk",
-  "assetId": 916212694,
-  "size": 2142723,
-  "sha256": "b61b27d14414b295c38540b14a29c466c62a853aa9d327f3a1dc42229cc3ecef",
-  "notes": {}
+  "versionCode": 9,
+  "versionName": "0.1.8-alpha",
+  "tag": "v0.1.8-alpha",
+  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.8-alpha/hdyn.apk",
+  "assetId": 930401101,
+  "size": 2180203,
+  "sha256": "ba9c609ff4228864e301f2177ad516f8ca8dcb61502d8325832b6871c2b89666",
+  "notes": {
+    "es": "Compara tus rutas con el mapa (opcional, en Ajustes o en cada ruta): busca caminos que no has probado calculándolos en el móvil, solo cargando y con Wi-Fi. HDYN es más silenciosa: ya no avisa cuando comprueba si te mueves, y el aviso al terminar un trayecto queda apagado salvo que lo actives.",
+    "en": "Compare your routes with the map (optional, in Settings or on each route): looks for ways you have not tried, worked out on the phone, only charging and on Wi-Fi. HDYN is quieter: no more notification while it checks whether you are moving, and the end-of-trip note is off unless you turn it on."
+  }
 }
