@@ -135,8 +135,10 @@ fun BackupSection() {
                     if (token.isNotBlank()) { c.secrets.setGithubToken(token); token = "" }
                     val t = c.secrets.githubToken() ?: ""
                     val repoOk = c.validateBackupRepo(repo)
+                    // What failed before is fixed: the red line would only mislead until the next backup.
+                    if (repoOk.isSuccess && repo == s.backupRepo) c.settings.update { it.copy(lastBackupError = null) }
                     val upd = t.isNotBlank() && runCatching { c.validateUpdatesToken(t) }.getOrDefault(false)
-                    message = (if (repoOk.isSuccess) validOk else explain(BackupException(BackupProblem.REFUSED))) + "\n" + (if (upd) tokenOk else tokenBad)
+                    message = (if (repoOk.isSuccess) validOk else explain(BackupException(c.backup.problemOf(repoOk.exceptionOrNull()!!)))) + "\n" + (if (upd) tokenOk else tokenBad)
                     busy = false
                 }
             }) { Text(stringResource(R.string.validate)) }
@@ -247,6 +249,9 @@ private fun problemTexts(): Map<BackupProblem, String> = mapOf(
     BackupProblem.NOT_FOUND to stringResource(R.string.bp_not_found),
     BackupProblem.NETWORK to stringResource(R.string.bp_network),
     BackupProblem.REFUSED to stringResource(R.string.bp_refused),
+    BackupProblem.TOKEN_REJECTED to stringResource(R.string.bp_token_rejected),
+    BackupProblem.TOKEN_READ_ONLY to stringResource(R.string.bp_token_read_only),
+    BackupProblem.REPO_NOT_SEEN to stringResource(R.string.bp_repo_not_seen),
 )
 
 @Composable

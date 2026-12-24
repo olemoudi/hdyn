@@ -57,7 +57,7 @@ class BootReceiver : BroadcastReceiver() {
         c.scope.launch {
             try {
                 DiagLog.i("Boot", "${intent.action?.substringAfterLast('.')}: re-arming")
-                c.armTracking()
+                c.armTracking(force = true)
             } finally {
                 pending.finish()
             }

@@ -126,12 +126,17 @@ fun SettingsScreen(nav: Nav) {
             }
         }
 
-        SectionTitle(stringResource(R.string.mapcmp_title))
+        SectionTitle(stringResource(R.string.set_compare))
         HCard {
             var ask by remember { mutableStateOf(false) }
             if (ask) es.makensi.hdyn.ui.routes.CompareConsent(onDismiss = { ask = false })
             SwitchRow(stringResource(R.string.set_mapcmp_switch), stringResource(R.string.set_mapcmp_sub), s.compareWithMap) { v ->
                 if (v) ask = true else c.edit("compare with map off") { setCompareWithMap(false) }
+            }
+            var askTransit by remember { mutableStateOf(false) }
+            if (askTransit) es.makensi.hdyn.ui.routes.TransitConsent(onDismiss = { askTransit = false })
+            SwitchRow(stringResource(R.string.set_trcmp_switch), stringResource(R.string.set_trcmp_sub), s.compareTransit) { v ->
+                if (v) askTransit = true else c.edit("compare with transit off") { setCompareTransit(false) }
             }
         }
 
@@ -249,7 +254,7 @@ fun DiagnosticsRoute(onBack: () -> Unit) {
     val c = ctx.container
     DiagnosticsScreen(
         buildReport = {
-            collectDiagnostics(ctx.applicationContext as Application, listOf("watchdog", "backup-daily", "update-periodic", "roads-daily"), c::diagSections).render()
+            collectDiagnostics(ctx.applicationContext as Application, listOf("watchdog", "backup-daily", "update-periodic", "roads-daily", "timetables-daily"), c::diagSections).render()
         },
         onBack = onBack,
     )

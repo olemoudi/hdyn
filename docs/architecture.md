@@ -6,8 +6,8 @@ Lessons taken from rwilco (battery) and znhr (reliability).
 | State | What runs | Cost |
 |---|---|---|
 | At a stay | Geofence EXIT r=150 m around the stay (Play Services), activity transitions (WALKING/RUNNING/ON_BICYCLE/IN_VEHICLE/STILL enter), watchdog every 30 min (cached position, else one Wi-Fi/cell fix) | ~0: no GPS, no polling |
-| Something said "moving" | `QuietCheckWorker`: up to 3 single Wi-Fi/cell positions (30 s, 2 min, 5 min), **no service, so no notification** | tiny; after 2 empty rounds in an hour, walking events are ignored for that hour (the geofence still works) |
-| Departure confirmed | `TrackingService`: GPS every 10 s until arrival; no fix for 3 min (metro) → Wi-Fi/cell every 30 s; below 20 % battery or past the daily GPS budget → Wi-Fi/cell only | the only real cost, bounded by `gpsBudgetMin` and logged per day in `BatteryLedger` |
+| Something said "moving" | `QuietCheckWorker`: up to 3 single Wi-Fi/cell positions (30 s, 2 min, 5 min), **no service, so no notification** | tiny; after 2 empty rounds in an hour, a walking event gets one position 3 min later instead, and only if the walking has not stopped by then (ignoring it missed 5 real departures in 2 days, 0.1.8) |
+| Departure confirmed | `TrackingService`: GPS every 10 s until arrival; no fix for 3 min (metro) → Wi-Fi/cell every 30 s; off the charger, below 20 % battery or past the daily GPS budget → Wi-Fi/cell only (looked at every minute: plugging in brings GPS back) | the only real cost, bounded by `gpsBudgetMin` and logged per day in `BatteryLedger` |
 
 **Quiet by default** (the owner, 2026-12-23): HDYN notifies to suggest something relevant, nothing else. The one
 exception is Android's: a service reading positions must show a notification, so it runs only during a confirmed
@@ -17,7 +17,8 @@ check starts the service from the background, which needs the battery-optimisati
 Starting the foreground service from the background is allowed by Android for geofence and activity
 transition events and for apps exempt from battery optimisation (the setup asks for it). The service,
 the geofence and the activity registration are re-armed at boot, after an app update and by the watchdog
-(Play Services drops them on its own updates). Pausing tracking removes all of them.
+(Play Services drops them on its own updates **and on ours**: after boot or an app update everything is
+registered again whatever our own record says — `armTracking(force = true)`). Pausing tracking removes all of them.
 
 ## Detection (`core/detect/TripDetector`)
 A pure state machine over fixes (accuracy ≤ 150 m): UNKNOWN → STAYING → MOVING → STAYING.
@@ -52,6 +53,9 @@ reported at that moment; gaps > 90 s at > 4 m/s are a vehicle underground. Blips
 next to a vehicle ≥ 1 min is a WAIT leg. Car vs public transport, by evidence a person would use (each one a
 `Reason` shown to the user): waited before boarding (+2), underground gaps (+3), transfer (+2), long walk to the
 vehicle (+1), vehicle from the door (−2), vehicle stops at OSM stops (+2) / not at stops (−1). ≥ 2 → transit.
+Halting between two rides without walking is no evidence. Over 60 km by vehicle, neither are lost positions, waits
+on the way or changes with < 300 m on foot: that is a drive with breaks. Gaps must be ≥ 10 % of the ride.
+OSM stop tiles are asked for only where the phone halts, not all along a motorway.
 A user correction teaches the same-way trips (`KnowledgeOps.setUserMode`, `learnMode`).
 
 ## Places
@@ -114,7 +118,26 @@ Opt-in (`Settings.compareWithMap`). Is there a better way the user has never tri
   between its real time and its empty-road time scales the saving. A drive counts parking to parking. Suggested
   (`MapAdvice`, `Insight.MapRoute`) from 2 min (1 on foot) and 8 %, or 500 m (150) and 12 % shorter in about the
   same time — and only if no trip went that way: once tried, real times decide. Not known: traffic, roadworks,
-  restricted zones (the card says so). Public transport is not compared (no timetables).
+  restricted zones (the card says so).
+
+## Compared with public transport (`core/transit`, `transit/TimetablesRepo`)
+Opt-in (`Settings.compareTransit`). Metro, Metro Ligero, Cercanías and EMT in Madrid (the owner's choice, 2026-12-24;
+interurban buses left out: 74 MB).
+- **Privacy**: the published GTFS files of whole networks, the same for everybody (`MadridTransit.FEEDS`; each has
+  the public Mobility Database archive as second source). Not even an area is revealed. No real-time queries: those
+  would tell which stops.
+- **Battery and storage**: `TimetablesWorker`, only charging and on unmetered Wi-Fi. ~23 MB in `cacheDir/timetables`,
+  read without unpacking and deleted when done; only when a route is due (new, 30 days old, place or hour moved) and
+  at most weekly. Kept: `transitchecks.json`, ≤ 40 routes at ~1 KB; not in the backup.
+- **The day**: `TimetableBuilder` keeps one kind of day (workday, Saturday, Sunday) and the hours needed, taking the
+  date with most trips so a holiday is not taken for normal. An expired timetable is still used and the card says so:
+  **Metro's official file was withdrawn; the archived one is from May 2025**. `frequencies.txt` counts for Metro only —
+  EMT's repeats trips already listed one by one.
+- **The journey**: `JourneyPlanner` (connection scan, ≤ 4 rides; a change must save 3 min): walk at the user's own
+  pace, street to platform, wait, rides, changes. The figure is the median of leaving at each minute ±15 around the
+  usual one, so a lucky connection does not count.
+- **Suggested** (`TransitAdvice`, `Insight.TransitRoute`) from 4 min and 15 % less than the user's real median, never
+  when already travelled that way (real times decide) nor with a network missing.
 
 ## Battery
 The user picks Low / Medium / High (`PowerLevel`: 20 / 45 / 90 min of GPS a day off the charger); each shows
@@ -149,9 +172,10 @@ phone on you count.
   old and one ~1–5 weeks old (`hdyn-<slot>-<date>.hdyn`; the previous daily is promoted to weekly when the
   weekly is 7 days old, the weekly to monthly when the monthly is 30). Upload under a temporary name first,
   then rename/delete, so a failure never leaves no backup. An empty repository gets a README (a release needs
-  a commit to tag). Restore lets the user pick one. The old format (0.1.0–0.1.2: a file in the repo, plus
+  a commit to tag). "Validate" makes the release: GitHub's `permissions.push` is the user's right, not the token's, so a
+  read-only token looked fine and then failed with 403 every night. Restore lets the user pick one. The old format (0.1.0–0.1.2: a file in the repo, plus
   `BackupSplit` yearly archives) is still restorable and is deleted after the first release-asset backup.
-- Map answers ≤ 40 routes; streets deleted after each comparison.
+- Map and timetable answers ≤ 40 routes each; streets and timetables deleted after each comparison.
 - Caches: transit stops ≤ 120 tiles (refetched after a year), map tiles ≤ 40 MB, diagnostic log 2×256 KB,
   battery ledger 14 days, notified insight ids ≤ 300.
 

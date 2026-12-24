@@ -105,6 +105,7 @@ fun RouteDetailScreen(fromId: String, toId: String, nav: Nav) {
             }
             item { Verdict(route.variants, route.comparisons) }
             item { MapCompareCard(route, analysis.map[route.key]) }
+            item { TransitCompareCard(route, analysis.transit[route.key]) }
             val axisMax = route.variants.mapNotNull { it.stats?.maxS }.maxOrNull() ?: 0
             val axisMin = route.variants.mapNotNull { it.stats?.minS }.minOrNull() ?: 0
             items(route.variants, key = { it.key }) { v -> VariantCard(v, axisMin, axisMax) { renaming = v } }

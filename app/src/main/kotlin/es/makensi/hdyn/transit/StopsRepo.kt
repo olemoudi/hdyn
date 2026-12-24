@@ -88,8 +88,9 @@ class StopsRepo(
             }
         }.onSuccess { tile ->
             tiles[key] = tile
-            // Bounded for good: past MAX_TILES the longest-unrefreshed tiles go (a big city tile is ~30 KB).
-            if (tiles.size > MAX_TILES) tiles.values.sortedBy { it.fetchedAt }.take(tiles.size - MAX_TILES).forEach { tiles.remove(it.key) }
+            // Bounded for good: past MAX_TILES the tiles with fewest stops go first (countryside crossed once), so a
+            // long drive does not push out the city the user lives in.
+            if (tiles.size > MAX_TILES) tiles.values.filter { it.key != key }.sortedWith(compareBy({ it.coords.size / 40 }, { it.fetchedAt })).take(tiles.size - MAX_TILES).forEach { tiles.remove(it.key) }
             writeLock.withLock { writeTextDurably(file, json.encodeToString(ListSerializer(StopTile.serializer()), tiles.values.toList())) }
             DiagLog.i("Stops", "tile fetched stops=${tile.coords.size / 2} in ${System.currentTimeMillis() - started} ms")
         }.onFailure {

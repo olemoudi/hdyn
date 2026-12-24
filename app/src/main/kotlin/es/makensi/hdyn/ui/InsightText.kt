@@ -76,6 +76,13 @@ object InsightText {
                     ctx.getString(R.string.ins_map_fast_title) to ctx.getString(R.string.ins_map_fast_body, route, delta(ctx, i.p.savedS), own)
                 }
             }
+            is Insight.TransitRoute -> {
+                val r = i.advice.route
+                val route = ctx.getString(R.string.route_from_to, placeName(ctx, r.from), placeName(ctx, r.to))
+                ctx.getString(R.string.ins_transit_title) to ctx.getString(
+                    R.string.ins_transit_body, route, i.advice.check.legs.joinToString(" + ") { it.line }, delta(ctx, i.savedS), variantName(ctx, i.advice.own),
+                )
+            }
             is Insight.SuggestPlace -> {
                 val name = placeName(ctx, i.place)
                 val near = near(ctx, i.near)

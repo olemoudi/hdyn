@@ -29,7 +29,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /** Why a backup or restore did not happen, in words the UI can show. */
-enum class BackupProblem { NOT_CONFIGURED, NO_TOKEN, NO_PASSPHRASE, WRONG_PASSPHRASE, NOT_A_BACKUP, NOT_FOUND, NETWORK, REFUSED }
+enum class BackupProblem { NOT_CONFIGURED, NO_TOKEN, NO_PASSPHRASE, WRONG_PASSPHRASE, NOT_A_BACKUP, NOT_FOUND, NETWORK, REFUSED, TOKEN_REJECTED, TOKEN_READ_ONLY, REPO_NOT_SEEN }
 
 class BackupException(val problem: BackupProblem, cause: Throwable? = null) : Exception(problem.name, cause)
 
@@ -48,7 +48,13 @@ class BackupManager(
 ) {
     data class Restored(val trips: Int, val places: Int, val createdAt: Long)
 
-    private fun problemOf(e: Throwable) = if (e is GitHubError.Network) BackupProblem.NETWORK else BackupProblem.REFUSED
+    /** GitHub's answer as something the user can fix: 401 = the token itself, 403 = it lacks a permission. */
+    fun problemOf(e: Throwable): BackupProblem = when (e) {
+        is GitHubError.Network, is GitHubError.Timeout, is GitHubError.Server, is GitHubError.RateLimited -> BackupProblem.NETWORK
+        is GitHubError.Auth -> if (e.status == 401) BackupProblem.TOKEN_REJECTED else BackupProblem.TOKEN_READ_ONLY
+        is GitHubError.RepoMissing -> BackupProblem.REPO_NOT_SEEN
+        else -> BackupProblem.REFUSED
+    }
 
     private fun hash(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }.take(16)
 

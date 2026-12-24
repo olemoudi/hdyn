@@ -11,7 +11,8 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
   encrypted backup as release assets of a private repo they configure, three kept) and, opt-in, OpenStreetMap Overpass for transit stops
   by ~5 km tiles; opt-in, OpenStreetMap map tiles in the place picker (the areas looked at, after a consent
   screen; the owner chose this 2026-12-20); opt-in, streets by grid tiles from Overpass to compare routes with the
-  map (routing on the phone; the owner asked for it 2026-12-23). On the user's explicit action only: address search through the
+  map (routing on the phone; the owner asked for it 2026-12-23); opt-in, whole published timetables (CRTM, EMT, Mobility
+  Database archive) to compare routes with public transport on the phone (2026-12-24). On the user's explicit action only: address search through the
   platform geocoder (the typed text) and following a shared map short link's redirects. Never add analytics,
   crash upload, or anything that sends the phone's position or tracks.
 - **Automatic**: the user never starts/stops a trip. Detection from movement patterns only.
@@ -27,11 +28,11 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
   machine, TripBuilder legs + car/transit classification with reasons, Engine = detector+journal+builder+
   knowledge), `places/`, `analysis/` (Routes/variants/head-to-head comparison matched by departure time,
   Insights, Summaries), `model/` (Model, KnowledgeOps), `store/` (KnowledgeCodec, BackupPayload),
-  `crypto/BackupCrypto`, `transit/Stops`, `roads/` (street graph, router, map advice), `demo/Simulator` (synthetic weeks through the real Engine:
+  `crypto/BackupCrypto`, `transit/` (Stops; timetables, journey planner, advice), `roads/` (street graph, router, map advice), `demo/Simulator` (synthetic weeks through the real Engine:
   end-to-end tests and the debug build's demo data).
 - `:app` — `tracking/` (Tracker, TrackingService, QuietCheck, Fences, ActivityWatch, WatchdogWorker, BatteryLedger),
   `data/` (SettingsStore, KnowledgeRepo, SecretsStore/SecretBox, Durable), `backup/` (BackupManager →
-  GitHub contents API), `transit/StopsRepo`, `roads/RoadsRepo`, `diag/`, `update/`, `ui/`. Manual DI in `AppContainer`.
+  GitHub contents API), `transit/` (StopsRepo, TimetablesRepo), `roads/RoadsRepo`, `diag/`, `update/`, `ui/`. Manual DI in `AppContainer`.
 - `docs/architecture.md` — how tracking, detection, classification and analysis work and why (read before
   touching `detect/` or `tracking/`); `docs/releases.md`; `docs/diagnostics.md`.
 

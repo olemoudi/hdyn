@@ -6,7 +6,6 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import es.makensi.hdyn.diag.DiagLog
-import es.makensi.hdyn.diag.ExitReasons
 import es.makensi.hdyn.diag.Redactor
 import es.makensi.hdyn.net.Http
 import es.makensi.hdyn.tracking.TripNotifications
@@ -29,7 +28,7 @@ class HdynApp : Application() {
         container = AppContainer(this)
         val secrets = container.secrets
         Redactor.knownSecrets = { secrets.decryptedValues() }
-        ExitReasons.logNew(this, File(filesDir, "exit_seen"))
+        File(filesDir, "exit_seen").delete() // DiagLog.init logs the exits; until 0.1.8 they were logged here too
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 DiagLog.i("App", "shown")

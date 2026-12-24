@@ -38,6 +38,8 @@ class TrackingService : LifecycleService() {
     private var dark = false
     /** Whether the current request uses GPS (for the ledger). */
     private var gps = false
+    /** What [gpsAllowed] said at the last request: plugging in or spending the budget mid-trip changes it. */
+    private var allowed = true
     private var accountedAt = 0L
     private var startedAt = 0L
     private var lastFixAt = 0L
@@ -88,13 +90,16 @@ class TrackingService : LifecycleService() {
         false
     }
 
+    /** On the charger GPS costs no battery: neither the daily budget nor a low level counts. */
+    private fun gpsAllowed(): Boolean = plugged() ||
+        (batteryPct() !in 0..19 && container.ledger.gpsMinutesToday() < container.settings.value.gpsBudgetMin)
+
     @SuppressLint("MissingPermission")
     private fun request() {
         fused.removeLocationUpdates(callback)
-        val lowBattery = batteryPct() in 0..19 && !charging()
-        val overBudget = container.ledger.gpsMinutesToday() >= container.settings.value.gpsBudgetMin
-        gps = active && !dark && !lowBattery && !overBudget
-        if (overBudget) DiagLog.i("Service", "GPS budget spent today: Wi-Fi/cell only")
+        allowed = gpsAllowed()
+        gps = active && !dark && allowed
+        if (!allowed) DiagLog.i("Service", "GPS budget spent or battery low: Wi-Fi/cell only")
         val (priority, interval) = when {
             !gps -> Priority.PRIORITY_BALANCED_POWER_ACCURACY to 30_000L
             else -> Priority.PRIORITY_HIGH_ACCURACY to 10_000L
@@ -124,6 +129,7 @@ class TrackingService : LifecycleService() {
             if (!dark && lastFixAt > 0 && now - lastFixAt > DARK_MS) {
                 dark = true; request(); DiagLog.i("Service", "no fix for ${(now - lastFixAt) / 1000}s: Wi-Fi/cell only")
             }
+            if (gpsAllowed() != allowed) { request(); if (allowed) DiagLog.i("Service", "GPS again (charger)") }
             if (now - startedAt > MAX_RUN_MS) { DiagLog.w("Service", "ran ${MAX_RUN_MS / 3_600_000} h: giving up"); finish("max-run"); return }
             runCatching {
                 TripNotifications.update(this, TripNotifications.tracking(this, tracker.state.value.trip?.start ?: startedAt))
@@ -160,7 +166,7 @@ class TrackingService : LifecycleService() {
     }
 
     private fun batteryPct(): Int = (getSystemService(BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-    private fun charging(): Boolean = (getSystemService(BATTERY_SERVICE) as BatteryManager).isCharging
+    private fun plugged(): Boolean = container.ledger.now()?.plugged == true
 
     companion object {
         const val DARK_MS = 3 * 60_000L

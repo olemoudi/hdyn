@@ -29,6 +29,8 @@ data class Settings(
      * tiles, charging and on Wi-Fi only, and deleted once compared; the ways are worked out on the phone.
      */
     val compareWithMap: Boolean = false,
+    /** Timetables of whole networks, compared on the phone (opt-in: a download from their publishers). */
+    val compareTransit: Boolean = false,
     /** Owner/name of the user's private repository for the encrypted backup. */
     val backupRepo: String = "",
     val backupPath: String = "hdyn/knowledge.hdyn",

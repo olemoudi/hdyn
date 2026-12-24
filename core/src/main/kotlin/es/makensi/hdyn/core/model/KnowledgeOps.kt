@@ -162,6 +162,17 @@ object KnowledgeOps {
         return if (changed) k.copy(trips = trips) else k
     }
 
+    /**
+     * Once, for trips classified before 0.1.9, when a long drive with breaks passed for public transport: judged
+     * again from their legs. What the user said, or taught for the same way, stays.
+     */
+    fun reclassifyVehicles(k: Knowledge): Knowledge = k.copy(trips = k.trips.map { t ->
+        if (t.modeByUser != null || Reason.LEARNED_FROM_ROUTE in t.reasons || t.legs.none { it.isVehicle }) return@map t
+        val (legs, reasons) = TripBuilder.classify(t.legs)
+        val mode = TripBuilder.dominantMode(legs)
+        if (mode == t.mode || (mode != Mode.CAR && mode != Mode.TRANSIT)) t else t.copy(legs = legs, mode = mode, reasons = reasons)
+    })
+
     /** "Not a place" for a spot that is no place yet: remembered as an ignored place, never suggested again. */
     fun ignoreSpot(k: Knowledge, lat: Double, lon: Double): Knowledge =
         k.copy(places = k.places + Place(id = newPlaceId(k), lat = lat, lon = lon, radiusM = 100, ignored = true), nextPlaceNumber = k.nextPlaceNumber + 1)

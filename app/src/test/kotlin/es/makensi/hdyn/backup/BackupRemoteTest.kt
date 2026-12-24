@@ -108,9 +108,19 @@ class BackupRemoteTest {
         server.enqueue(MockResponse().setBody("""{"private":false,"permissions":{"push":true}}"""))
         assertTrue(remote().validate("me/backups").exceptionOrNull() is GitHubError.BadRepo)
         server.enqueue(MockResponse().setBody("""{"private":true,"permissions":{"push":false}}"""))
-        assertTrue(remote().validate("me/backups").exceptionOrNull() is GitHubError.BadRepo)
+        assertTrue(remote().validate("me/backups").exceptionOrNull() is GitHubError.Auth)
         server.enqueue(MockResponse().setBody("""{"private":true,"permissions":{"push":true}}"""))
+        server.enqueue(MockResponse().setBody("""{"id":1}"""))
         assertTrue(remote().validate("me/backups").isSuccess)
+    }
+
+    @Test
+    fun `a token that can only read does not pass validation`() = runBlocking {
+        // GitHub reports the user's own rights in "permissions": only writing tells (seen on a phone, 0.1.8).
+        server.enqueue(MockResponse().setBody("""{"private":true,"permissions":{"push":true}}"""))
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"message":"Resource not accessible by personal access token"}"""))
+        assertEquals(403, (remote().validate("me/backups").exceptionOrNull() as GitHubError.Auth).status)
     }
 
     @Test

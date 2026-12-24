@@ -86,15 +86,19 @@ class BackupRemote(
 
     /** The repository is reachable, private and the token may push to it. */
     suspend fun validate(repo: String): Result<Unit> = runCatchingCancellable {
-        when (val c = client(repo).checkRepo()) {
+        when (val c = client(repo).checkRepo().also { DiagLog.i(TAG, "validate: repo $it") }) {
             RepoCheck.OK -> Unit
             RepoCheck.AUTH -> throw GitHubError.Auth(401)
             RepoCheck.NOT_FOUND -> throw GitHubError.RepoMissing()
             RepoCheck.PUBLIC -> throw GitHubError.BadRepo("public repository")
-            RepoCheck.READ_ONLY -> throw GitHubError.BadRepo("token cannot write")
+            RepoCheck.READ_ONLY -> throw GitHubError.Auth(403)
             RepoCheck.NETWORK -> throw GitHubError.Network(java.io.IOException("check failed: $c"))
         }
-    }.onFailure { DiagLog.w(TAG, "validate failed ${it.javaClass.simpleName}") }
+        // "push" is the user's own right, not the token's: a read-only token passes the check above. Making the
+        // release the backups live in is the one honest test, and the first backup needs it anyway.
+        releases(repo).ensureRelease()
+        Unit
+    }.onFailure { DiagLog.w(TAG, "validate failed ${it.javaClass.simpleName}: ${it.message}") }
 
     private companion object {
         const val TAG = "Backup"

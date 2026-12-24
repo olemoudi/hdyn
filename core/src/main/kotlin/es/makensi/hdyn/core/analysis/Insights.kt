@@ -86,6 +86,12 @@ sealed interface Insight {
         override val weight = maxOf(p.savedS, 60)
     }
 
+    /** By the timetable, public transport the user has not tried should be clearly quicker, door to door. */
+    data class TransitRoute(val advice: es.makensi.hdyn.core.transit.TransitAdvice, val savedS: Int) : Insight {
+        override val id = "transit:${advice.route.key}:${advice.own.key}:${advice.check.legs.joinToString("+") { it.net.name + it.line }}"
+        override val weight = savedS
+    }
+
     data class PlaceGuess(val place: Place, val kind: PlaceKind) : Insight {
         override val id = "placeguess:${place.id}:$kind"
         override val weight = 10_000 // asking costs one tap and makes everything else better
@@ -120,9 +126,11 @@ object Insights {
 
     fun of(k: Knowledge, routes: List<Route>, zone: ZoneId, dismissed: Set<String> = emptySet(), now: Long? = null,
         map: List<es.makensi.hdyn.core.roads.MapAdvice> = emptyList(),
+        transit: List<es.makensi.hdyn.core.transit.TransitAdvice> = emptyList(),
     ): List<Insight> {
         val out = ArrayList<Insight>()
         for (a in map) a.best?.let { out += Insight.MapRoute(a, it) }
+        for (a in transit) a.savedS?.let { out += Insight.TransitRoute(a, it) }
         val guessed = HashSet<String>()
         for (p in k.places) {
             val kind = Places.guessKind(p, k.places) ?: continue

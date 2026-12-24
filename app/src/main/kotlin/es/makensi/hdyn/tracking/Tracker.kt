@@ -49,6 +49,13 @@ class Tracker(
     /** Probes that found no trip, for the walking back-off (rwilco: never poll for a phone carried around indoors). */
     private val emptyProbes = ArrayDeque<Long>()
 
+    private var lastMoving: Fix? = null
+
+    private fun standing(a: Fix?, b: Fix): Boolean {
+        val dt = (b.t - (a ?: return false).t) / 1000.0
+        return dt in 4.0..90.0 && es.makensi.hdyn.core.geo.Geo.distanceM(a.lat, a.lon, b.lat, b.lon) < maxOf(15.0, dt)
+    }
+
     private fun load(): DetectorState = runCatching {
         if (stateFile.exists()) json.decodeFromString(DetectorState.serializer(), stateFile.readText()) else DetectorState()
     }.getOrElse { DiagLog.w("Tracker", "detector state unreadable, starting fresh"); DetectorState() }
@@ -81,7 +88,9 @@ class Tracker(
         var s = _state.value
         val before = s.phase
         for (f in fixes.sortedBy { it.t }) {
-            if (s.phase == Phase.MOVING && settings.value.transitStops) stops.want(f.lat, f.lon)
+            // Stops only matter where the vehicle halts: asking all along a motorway fetched 110 tiles in one drive.
+            if (s.phase == Phase.MOVING && settings.value.transitStops && standing(lastMoving, f)) stops.want(f.lat, f.lon)
+            lastMoving = f
             var out = engine.onFix(s, knowledge.value, f)
             if (out.knowledge !== knowledge.value) {
                 val k = out.knowledge
@@ -99,13 +108,16 @@ class Tracker(
         var s = _state.value
         for (e in events.sortedBy { it.t }) s = engine.onActivity(s, e)
         save(s)
+        if (events.maxByOrNull { it.t }?.let { it.enter && it.activity == Activity.STILL } == true) QuietCheckWorker.stoodStill(ctx)
         val moving = events.lastOrNull { it.enter && it.activity != Activity.STILL } ?: return@withLock
         if (s.phase == Phase.MOVING) return@withLock
         val now = System.currentTimeMillis()
         while (emptyProbes.isNotEmpty() && now - emptyProbes.first() > PROBE_BACKOFF_WINDOW_MS) emptyProbes.removeFirst()
         val onFoot = moving.activity == Activity.WALKING || moving.activity == Activity.RUNNING
         if (onFoot && emptyProbes.size >= PROBE_BACKOFF_COUNT) {
-            DiagLog.i("Tracker", "walking ignored: ${emptyProbes.size} empty probes in the last hour (geofence still armed)")
+            // Ignoring it altogether missed real departures after an hour of pacing about (0.1.8).
+            DiagLog.i("Tracker", "walking after ${emptyProbes.size} empty checks in the last hour: one look if it goes on")
+            QuietCheckWorker.ifItGoesOn(ctx)
             return@withLock
         }
         DiagLog.i("Tracker", "activity ${moving.activity} entered")
@@ -140,7 +152,7 @@ class Tracker(
                 TrackingService.start(ctx, "departure")
             }
             is DetectorEvent.Ended -> {
-                DiagLog.i("Tracker", "trip ended ${(e.end - e.trip.start) / 60_000} min timedOut=${e.timedOut} legs=${trip?.legs?.size} mode=${trip?.mode}")
+                DiagLog.i("Tracker", "trip ended ${(e.end - e.trip.start) / 60_000} min timedOut=${e.timedOut} legs=${trip?.legs?.size} mode=${trip?.mode} why=${trip?.reasons?.joinToString("+")}")
                 _lastTrip.value = trip
                 if (trip != null && settings.value.tripEndNote && !e.timedOut) TripNotifications.ended(ctx, trip)
                 TrackingService.stop(ctx, "arrived")

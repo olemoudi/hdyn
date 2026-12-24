@@ -36,6 +36,17 @@ class QuietCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
         private const val FRESH_MS = 15_000L
         private const val FIX_COST_S = 10L
         private val DELAYS_S = listOf(30L, 120L, 300L)
+        private const val GOES_ON = "quiet-check-goes-on"
+        /** Pacing about the house stops sooner than this; someone who left is still walking. */
+        private const val GOES_ON_S = 180L
+
+        /** One position if the walking lasts ([stoodStill] calls it off): for when the usual checks have backed off. */
+        fun ifItGoesOn(ctx: Context) {
+            val req = OneTimeWorkRequestBuilder<QuietCheckWorker>().setInitialDelay(GOES_ON_S, TimeUnit.SECONDS).build()
+            WorkManager.getInstance(ctx).enqueueUniqueWork(GOES_ON, ExistingWorkPolicy.KEEP, req)
+        }
+
+        fun stoodStill(ctx: Context) { WorkManager.getInstance(ctx).cancelUniqueWork(GOES_ON) }
 
         /**
          * [strong] (a vehicle, the geofence) starts the checks over. Walking joins the ones under way, so pacing

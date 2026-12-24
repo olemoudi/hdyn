@@ -41,6 +41,10 @@ object TripBuilder {
     /** A stop of the vehicle this long counts as a dwell (bus stop, traffic light). */
     const val DWELL_MIN_S = 10
     const val STOP_NEAR_M = 40.0
+    /** Beyond the metro and the city: gaps and breaks no longer point to public transport. */
+    const val FAR_M = 60_000
+    /** On such a trip, walking less than this between two rides is a break by the same vehicle. */
+    const val FAR_TRANSFER_M = 300
 
     private enum class Label { STILL, WALK, BIKE, VEHICLE }
 
@@ -280,11 +284,17 @@ object TripBuilder {
         var score = 0
         val vehicleS = vIdx.sumOf { legs[it].durationS }
         val gapS = vIdx.sumOf { legs[it].gapS }
-        if (gapS >= 120 || (vehicleS > 0 && gapS >= vehicleS / 4)) { score += 3; reasons += Reason.UNDERGROUND_GAPS }
+        // On a long drive the phone loses its position in the open too, and a break is a break: none of it says "metro".
+        val far = vIdx.sumOf { legs[it].distanceM } > FAR_M
+        if (!far && (gapS >= maxOf(120, vehicleS / 10) || (vehicleS > 0 && gapS >= vehicleS / 4))) { score += 3; reasons += Reason.UNDERGROUND_GAPS }
         val first = vIdx.first()
-        val waitBefore = vIdx.any { i -> i > 0 && legs[i - 1].mode == Mode.WAIT && legs[i - 1].durationS >= WAIT_MIN_S }
+        val waitBefore = vIdx.any { i -> i > 0 && legs[i - 1].mode == Mode.WAIT && legs[i - 1].durationS >= WAIT_MIN_S &&
+            // Halted between two rides without walking is a jam or a stop on the way, not a wait to board.
+            legs.getOrNull(i - 2)?.isVehicle != true && !(far && i > first) }
         if (waitBefore) { score += 2; reasons += Reason.WAITED_BEFORE_VEHICLE }
-        val transfers = vIdx.zipWithNext().count { (a, b) -> b > a + 1 && (a + 1 until b).any { legs[it].mode == Mode.WALK || legs[it].mode == Mode.WAIT } }
+        val transfers = vIdx.zipWithNext().count { (a, b) ->
+            (a + 1 until b).filter { legs[it].mode == Mode.WALK }.let { w -> w.isNotEmpty() && (!far || w.sumOf { legs[it].distanceM } >= FAR_TRANSFER_M) }
+        }
         if (transfers > 0) { score += 2; reasons += Reason.TRANSFER }
         val walkBefore = (0 until first).filter { legs[it].mode == Mode.WALK }.sumOf { legs[it].durationS }
         if (walkBefore >= 240) { score += 1; reasons += Reason.LONG_WALK_TO_VEHICLE }
