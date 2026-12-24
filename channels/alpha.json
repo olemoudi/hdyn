@@ -1,13 +1,13 @@
 {
-  "versionCode": 9,
-  "versionName": "0.1.8-alpha",
-  "tag": "v0.1.8-alpha",
-  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.8-alpha/hdyn.apk",
-  "assetId": 930401101,
-  "size": 2180203,
-  "sha256": "ba9c609ff4228864e301f2177ad516f8ca8dcb61502d8325832b6871c2b89666",
+  "versionCode": 10,
+  "versionName": "0.1.9-alpha",
+  "tag": "v0.1.9-alpha",
+  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.9-alpha/hdyn.apk",
+  "assetId": 934012593,
+  "size": 2219219,
+  "sha256": "ac7bab4a8e132144f40a57747d722f5c089c6dadf3424a7b29e59cd301f02ed1",
   "notes": {
-    "es": "Compara tus rutas con el mapa (opcional, en Ajustes o en cada ruta): busca caminos que no has probado calculándolos en el móvil, solo cargando y con Wi-Fi. HDYN es más silenciosa: ya no avisa cuando comprueba si te mueves, y el aviso al terminar un trayecto queda apagado salvo que lo actives.",
-    "en": "Compare your routes with the map (optional, in Settings or on each route): looks for ways you have not tried, worked out on the phone, only charging and on Wi-Fi. HDYN is quieter: no more notification while it checks whether you are moving, and the end-of-trip note is off unless you turn it on."
+    "es": "Compara tus rutas con Metro, Metro Ligero, Cercanías y EMT (opcional, en Ajustes o en cada ruta), calculándolo en el móvil. Detecta mejor cuándo sales, también tras actualizar la app; un viaje largo en coche con paradas ya no pasa por transporte público; y la copia explica qué le falta al token.",
+    "en": "Compare your routes with Metro, Metro Ligero, Cercanías and EMT (optional, in Settings or on each route), worked out on the phone. Notices departures better, also after an app update; a long drive with breaks no longer passes for public transport; and the backup says what the token lacks."
   }
 }
