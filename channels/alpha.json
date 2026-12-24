@@ -1,13 +1,13 @@
 {
-  "versionCode": 10,
-  "versionName": "0.1.9-alpha",
-  "tag": "v0.1.9-alpha",
-  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.9-alpha/hdyn.apk",
-  "assetId": 934012593,
-  "size": 2219219,
-  "sha256": "ac7bab4a8e132144f40a57747d722f5c089c6dadf3424a7b29e59cd301f02ed1",
+  "versionCode": 11,
+  "versionName": "0.1.10-alpha",
+  "tag": "v0.1.10-alpha",
+  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.10-alpha/hdyn.apk",
+  "assetId": 936077203,
+  "size": 2219223,
+  "sha256": "c7bf81ad397a2ad0aa10f589ae77ecfb5bd5fc7195fc09df69931f8ba82fb2f9",
   "notes": {
-    "es": "Compara tus rutas con Metro, Metro Ligero, Cercanías y EMT (opcional, en Ajustes o en cada ruta), calculándolo en el móvil. Detecta mejor cuándo sales, también tras actualizar la app; un viaje largo en coche con paradas ya no pasa por transporte público; y la copia explica qué le falta al token.",
-    "en": "Compare your routes with Metro, Metro Ligero, Cercanías and EMT (optional, in Settings or on each route), worked out on the phone. Notices departures better, also after an app update; a long drive with breaks no longer passes for public transport; and the backup says what the token lacks."
+    "es": "Distingue mejor el coche del transporte público: esperar dentro del coche, los atascos y los semáforos junto a paradas de autobús ya no confunden a la app.",
+    "en": "Tells the car from public transport better: waiting inside the car, traffic jams and lights next to bus stops no longer mislead the app."
   }
 }
