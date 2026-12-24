@@ -108,7 +108,8 @@ object TripBuilder {
         pts += Fix(end, toLat, toLon, 20f)
 
         val intervals = intervalsOf(pts, activities)
-        val segments = smooth(segmentsOf(intervals), start, end)
+        var segments = smooth(segmentsOf(intervals), start, end)
+        if (crawlsAreRides(segments, activities)) segments = smooth(merge(segments.toMutableList()), start, end)
         val legs = ArrayList<Leg>()
         for (s in segments) {
             val mode = when (s.label) {
@@ -259,6 +260,23 @@ object TripBuilder {
         return segs
     }
 
+    /**
+     * A vehicle in a jam goes at walking pace. Next to a ride, with the phone's last word on moving being "in a
+     * vehicle" and none about walking, it is the same ride. True if something changed.
+     */
+    private fun crawlsAreRides(segs: List<Segment>, activities: List<ActivityEvent>): Boolean {
+        val moving = activities.filter { it.enter && it.activity != Activity.STILL }.sortedBy { it.t }
+        val ride = segs.map { it.label == Label.VEHICLE }
+        var changed = false
+        for ((i, s) in segs.withIndex()) {
+            if (s.label != Label.WALK || !(ride.getOrElse(i - 1) { false } || ride.getOrElse(i + 1) { false })) continue
+            if (moving.any { it.activity != Activity.IN_VEHICLE && it.t in s.fromT - MIN_SEGMENT_S * 1000L..s.toT }) continue
+            if (moving.lastOrNull { it.t <= s.fromT + MIN_SEGMENT_S * 1000L }?.activity != Activity.IN_VEHICLE) continue
+            s.label = Label.VEHICLE; changed = true
+        }
+        return changed
+    }
+
     private fun merge(segs: MutableList<Segment>): MutableList<Segment> {
         val out = ArrayList<Segment>()
         for (s in segs) {
@@ -288,24 +306,28 @@ object TripBuilder {
         val far = vIdx.sumOf { legs[it].distanceM } > FAR_M
         if (!far && (gapS >= maxOf(120, vehicleS / 10) || (vehicleS > 0 && gapS >= vehicleS / 4))) { score += 3; reasons += Reason.UNDERGROUND_GAPS }
         val first = vIdx.first()
+        val walkBefore = (0 until first).filter { legs[it].mode == Mode.WALK }.sumOf { legs[it].durationS }
         val waitBefore = vIdx.any { i -> i > 0 && legs[i - 1].mode == Mode.WAIT && legs[i - 1].durationS >= WAIT_MIN_S &&
             // Halted between two rides without walking is a jam or a stop on the way, not a wait to board.
-            legs.getOrNull(i - 2)?.isVehicle != true && !(far && i > first) }
-        if (waitBefore) { score += 2; reasons += Reason.WAITED_BEFORE_VEHICLE }
+            legs.getOrNull(i - 2)?.isVehicle != true && !(far && i > first) &&
+            // Nor is sitting in the car before setting off: one walks to a stop.
+            !(i == first && walkBefore == 0) }
+        // Over a long way each sign is weak alone (a car also waits, stops by bus stops and takes breaks): it takes three.
+        val sign = if (far) 1 else 2
+        if (waitBefore) { score += sign; reasons += Reason.WAITED_BEFORE_VEHICLE }
         val transfers = vIdx.zipWithNext().count { (a, b) ->
             (a + 1 until b).filter { legs[it].mode == Mode.WALK }.let { w -> w.isNotEmpty() && (!far || w.sumOf { legs[it].distanceM } >= FAR_TRANSFER_M) }
         }
-        if (transfers > 0) { score += 2; reasons += Reason.TRANSFER }
-        val walkBefore = (0 until first).filter { legs[it].mode == Mode.WALK }.sumOf { legs[it].durationS }
+        if (transfers > 0) { score += sign; reasons += Reason.TRANSFER }
         if (walkBefore >= 240) { score += 1; reasons += Reason.LONG_WALK_TO_VEHICLE }
-        if (legs[first].fromS <= 120 && !waitBefore) { score -= 2; reasons += Reason.VEHICLE_FROM_DOOR }
+        if ((legs[first].fromS <= 120 || walkBefore == 0) && !waitBefore) { score -= 2; reasons += Reason.VEHICLE_FROM_DOOR }
         val known = vIdx.sumOf { legs[it].stopsKnown }
         if (known >= 3) {
             val near = vIdx.sumOf { legs[it].stopsNear }.toDouble() / known
-            if (near >= 0.6) { score += 2; reasons += Reason.STOPS_AT_TRANSIT }
+            if (near >= 0.6) { score += sign; reasons += Reason.STOPS_AT_TRANSIT }
             else if (near < 0.25) { score -= 1; reasons += Reason.STOPS_OFF_TRANSIT }
         }
-        val mode = if (score >= 2) Mode.TRANSIT else Mode.CAR
+        val mode = if (score >= (if (far) 3 else 2)) Mode.TRANSIT else Mode.CAR
         if (mode == Mode.CAR && reasons.isEmpty()) reasons += Reason.ACTIVITY_VEHICLE
         return legs.map { if (it.mode == Mode.VEHICLE) it.copy(mode = mode) else it } to reasons
     }

@@ -54,7 +54,9 @@ next to a vehicle ≥ 1 min is a WAIT leg. Car vs public transport, by evidence 
 `Reason` shown to the user): waited before boarding (+2), underground gaps (+3), transfer (+2), long walk to the
 vehicle (+1), vehicle from the door (−2), vehicle stops at OSM stops (+2) / not at stops (−1). ≥ 2 → transit.
 Halting between two rides without walking is no evidence. Over 60 km by vehicle, neither are lost positions, waits
-on the way or changes with < 300 m on foot: that is a drive with breaks. Gaps must be ≥ 10 % of the ride.
+on the way or changes with < 300 m on foot, and the other signs count 1 with 3 needed: a drive has jams and breaks.
+Sitting in the car before leaving is no wait for a bus (nobody walked to it), and walking pace next to a ride is the
+ride unless the phone said "walking" (`CarTripTest`, from a real log). The user's corrections are logged with the legs. Gaps must be ≥ 10 % of the ride.
 OSM stop tiles are asked for only where the phone halts, not all along a motorway.
 A user correction teaches the same-way trips (`KnowledgeOps.setUserMode`, `learnMode`).
 

@@ -119,6 +119,11 @@ data class Trip(
 ) {
     val durationS: Int get() = ((end - start) / 1000).toInt()
     val effectiveMode: Mode get() = modeByUser ?: mode
+
+    /** For the log, no places: why this mode, and the legs (minutes, km, s without position, halts at stops/known). */
+    fun shape(): String = "why=${reasons.joinToString("+")} legs=" + legs.take(20).joinToString(" ") {
+        "${it.mode}:${it.durationS / 60}m/${it.distanceM / 1000}km" + if (it.isVehicle) "/gap${it.gapS}/${it.stopsNear}of${it.stopsKnown}" else ""
+    }
 }
 
 @Serializable

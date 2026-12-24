@@ -204,7 +204,11 @@ class AppContainer(val app: Application) {
     }
 
     // ── Edits from the UI ──────────────────────────────────────────────────────
-    suspend fun setTripMode(tripId: String, mode: Mode?) = knowledge.update { KnowledgeOps.setUserMode(it, tripId, mode) }
+    suspend fun setTripMode(tripId: String, mode: Mode?) {
+        // A correction is the best clue to a wrong rule: what the trip looked like goes in the log (no places).
+        knowledge.value.trips.firstOrNull { it.id == tripId }?.let { DiagLog.i("Edit", "trip mode ${it.effectiveMode}→${mode ?: "automatic"}; ${it.shape()}") }
+        knowledge.update { KnowledgeOps.setUserMode(it, tripId, mode) }
+    }
     suspend fun setTripExcluded(tripId: String, excluded: Boolean) = knowledge.update { KnowledgeOps.setExcluded(it, tripId, excluded) }
     suspend fun deleteTrip(tripId: String) = knowledge.update { KnowledgeOps.deleteTrip(it, tripId) }
     /**
@@ -258,12 +262,12 @@ class AppContainer(val app: Application) {
             DiagLog.i("Maintain", "doubtful departures re-timed: ${after.trips.count { it.startEstimated } - before.trips.count { it.startEstimated }}")
             prefs.edit().putBoolean("startsRefined", true).apply()
         }
-        if (!prefs.getBoolean("vehiclesRejudged", false)) {
+        if (!prefs.getBoolean("vehiclesRejudged2", false)) {
             knowledge.ensureLoaded()
             val before = knowledge.value
             val after = knowledge.update { KnowledgeOps.reclassifyVehicles(it) }
             DiagLog.i("Maintain", "vehicle trips judged again: ${after.trips.zip(before.trips).count { (a, b) -> a.mode != b.mode }} changed")
-            prefs.edit().putBoolean("vehiclesRejudged", true).apply()
+            prefs.edit().putBoolean("vehiclesRejudged2", true).apply()
         }
         val today = java.time.LocalDate.now().toString()
         if (prefs.getString("compactedOn", null) == today) return

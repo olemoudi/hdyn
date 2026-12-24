@@ -152,7 +152,7 @@ class Tracker(
                 TrackingService.start(ctx, "departure")
             }
             is DetectorEvent.Ended -> {
-                DiagLog.i("Tracker", "trip ended ${(e.end - e.trip.start) / 60_000} min timedOut=${e.timedOut} legs=${trip?.legs?.size} mode=${trip?.mode} why=${trip?.reasons?.joinToString("+")}")
+                DiagLog.i("Tracker", "trip ended ${(e.end - e.trip.start) / 60_000} min timedOut=${e.timedOut} mode=${trip?.mode} ${trip?.shape()}")
                 _lastTrip.value = trip
                 if (trip != null && settings.value.tripEndNote && !e.timedOut) TripNotifications.ended(ctx, trip)
                 TrackingService.stop(ctx, "arrived")
