@@ -1,13 +1,13 @@
 {
-  "versionCode": 11,
-  "versionName": "0.1.10-alpha",
-  "tag": "v0.1.10-alpha",
-  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.10-alpha/hdyn.apk",
-  "assetId": 936077203,
-  "size": 2219223,
-  "sha256": "c7bf81ad397a2ad0aa10f589ae77ecfb5bd5fc7195fc09df69931f8ba82fb2f9",
+  "versionCode": 12,
+  "versionName": "0.1.11-alpha",
+  "tag": "v0.1.11-alpha",
+  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.11-alpha/hdyn.apk",
+  "assetId": 946266192,
+  "size": 2215147,
+  "sha256": "83a874135916adadbb7203ddd78f340db496552842fc23f8208b297bf0d79efc",
   "notes": {
-    "es": "Distingue mejor el coche del transporte público: esperar dentro del coche, los atascos y los semáforos junto a paradas de autobús ya no confunden a la app.",
-    "en": "Tells the car from public transport better: waiting inside the car, traffic jams and lights next to bus stops no longer mislead the app."
+    "es": "Al volver atrás sigues donde estabas, y editar un lugar ya no te saca de él. Textos más claros, un aviso de privacidad al día y gráficas más legibles.",
+    "en": "Going back returns you to where you were, and editing a place no longer takes you out of it. Clearer texts, an up-to-date privacy note and more readable charts."
   }
 }
