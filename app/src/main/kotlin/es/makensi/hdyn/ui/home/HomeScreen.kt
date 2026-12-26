@@ -1,5 +1,7 @@
 package es.makensi.hdyn.ui.home
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,15 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DirectionsWalk
-import androidx.compose.material.icons.outlined.Celebration
-import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,8 +28,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,47 +41,57 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import es.makensi.hdyn.R
 import es.makensi.hdyn.container
 import es.makensi.hdyn.core.analysis.Insight
+import es.makensi.hdyn.core.analysis.Leave
 import es.makensi.hdyn.core.analysis.Summary
+import es.makensi.hdyn.core.analysis.Trials
 import es.makensi.hdyn.core.detect.Phase
 import es.makensi.hdyn.core.model.Mode
-import es.makensi.hdyn.core.model.PlaceKind
 import es.makensi.hdyn.core.places.Places
-import es.makensi.hdyn.tracking.BatteryLedger
-import es.makensi.hdyn.core.battery.BatteryCost
 import es.makensi.hdyn.ui.Detail
 import es.makensi.hdyn.ui.Nav
-import es.makensi.hdyn.ui.InsightText
 import es.makensi.hdyn.ui.components.EmptyState
 import es.makensi.hdyn.ui.components.HCard
+import es.makensi.hdyn.ui.components.InsightCard
+import es.makensi.hdyn.ui.routes.LeaveCard
+import es.makensi.hdyn.ui.routes.TrialCard
 import es.makensi.hdyn.ui.components.SectionTitle
-import es.makensi.hdyn.ui.components.batteryPct
 import es.makensi.hdyn.ui.components.TripRow
 import es.makensi.hdyn.ui.components.clock
-import es.makensi.hdyn.ui.components.clockOfMinute
-import es.makensi.hdyn.ui.components.deltaText
 import es.makensi.hdyn.ui.components.distance
 import es.makensi.hdyn.ui.components.duration
 import es.makensi.hdyn.ui.components.modeName
 import es.makensi.hdyn.ui.components.placeName
-import es.makensi.hdyn.ui.components.variantName
 import es.makensi.hdyn.ui.theme.Hdyn
-import es.makensi.hdyn.ui.theme.Numeric
 import es.makensi.hdyn.ui.theme.Spacing
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import java.time.format.TextStyle
-import java.util.Locale
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+/** The most telling ones; the rest are one tap away, so they do not bury the week. */
+private const val FIRST_INSIGHTS = 3
 
 @Composable
 fun HomeScreen(nav: Nav) {
     val c = LocalContext.current.container
     val analysis by c.analysis.collectAsState()
     val places = remember(analysis.knowledge) { analysis.knowledge.places.associateBy { it.id } }
+    var allInsights by rememberSaveable { mutableStateOf(false) }
     val recent = remember(analysis.knowledge) { analysis.knowledge.trips.sortedByDescending { it.start }.take(8) }
+
+    val insights = analysis.insights.filter { it.where == Insight.Where.HOME }
+    val trying = remember(analysis) { analysis.routes.mapNotNull { r -> Trials.active(analysis.knowledge, r)?.let { it to r } } }
+    val settings by c.settings.flow.collectAsState()
+    val tracking by c.tracker.state.collectAsState()
+    val leave by produceState<Leave?>(null, analysis, settings.arriveBy, tracking.phase, tracking.stay) {
+        while (true) {
+            value = withContext(Dispatchers.Default) { c.nextLeave() }
+            delay(60_000)
+        }
+    }
 
     LazyColumn(
         Modifier.fillMaxWidth().padding(horizontal = Spacing.l),
@@ -95,16 +100,18 @@ fun HomeScreen(nav: Nav) {
         item {
             Text(
                 stringResource(R.string.home_title), style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(top = Spacing.xl, bottom = Spacing.xs),
+                modifier = Modifier.padding(top = Spacing.xl),
             )
-            Text(stringResource(R.string.home_tagline), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item { SetupCard() }
         item { StatusCard() }
-        item { es.makensi.hdyn.ui.steps.StepsCard { nav.open(Detail.Steps) } }
-        if (analysis.insights.isNotEmpty()) {
-            item { SectionTitle(stringResource(R.string.insights_title)) }
-            items(analysis.insights.take(6), key = { it.id }) { InsightCard(it, nav) }
+        leave?.let { l -> item(key = "leave") { LeaveCard(l, l.day != LocalDate.now()) { nav.open(Detail.RouteD(l.route.from.id, l.route.to.id)) } } }
+        items(trying, key = { "trial" + it.first.id }) { (t, r) -> TrialCard(t, r) { nav.open(Detail.RouteD(r.from.id, r.to.id)) } }
+        items(if (allInsights) insights else insights.take(FIRST_INSIGHTS), key = { it.id }) { InsightCard(it, nav) }
+        if (insights.size > FIRST_INSIGHTS) item {
+            TextButton(onClick = { allInsights = !allInsights }) {
+                Text(if (allInsights) stringResource(R.string.insights_less) else stringResource(R.string.insights_all, insights.size))
+            }
         }
         analysis.summary?.let { s -> if (s.thisWeek.trips > 0 || s.averageMovingS != null) item { SummaryCard(s) } }
         if (analysis.ready) item { SectionTitle(stringResource(R.string.recent_trips)) }
@@ -128,10 +135,9 @@ private fun StatusCard() {
     val settings by c.settings.flow.collectAsState()
     val analysis by c.analysis.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var today by mutableStateOfDay(c.ledger)
     LaunchedEffect(Unit) {
         while (true) {
-            now = System.currentTimeMillis(); today = c.ledger.day()
+            now = System.currentTimeMillis()
             delay(30_000)
         }
     }
@@ -163,92 +169,8 @@ private fun StatusCard() {
                 Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        val gpsMin = (today.gpsS / 60).toInt()
-        val budget = settings.gpsBudgetMin
-        LinearProgressIndicator(
-            progress = { (gpsMin.toFloat() / budget).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs),
-            color = if (gpsMin >= budget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        )
-        Text(
-            stringResource(R.string.status_battery, batteryPct(BatteryCost.estimatePct(today, c.ledger.capacityMah())), gpsMin, budget),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
-
-@Composable
-private fun mutableStateOfDay(l: BatteryLedger) = remember { androidx.compose.runtime.mutableStateOf(l.day()) }
-
-@Composable
-private fun InsightCard(i: Insight, nav: Nav) {
-    val c = LocalContext.current.container
-    val scope = rememberCoroutineScope()
-    val routeTarget: Detail? = when (i) {
-        is Insight.FasterVariant -> Detail.RouteD(i.route.from.id, i.route.to.id)
-        is Insight.DepartureTime -> Detail.RouteD(i.route.from.id, i.route.to.id)
-        is Insight.SlowDay -> Detail.RouteD(i.route.from.id, i.route.to.id)
-        is Insight.Trend -> Detail.RouteD(i.route.from.id, i.route.to.id)
-        is Insight.AlreadyBest -> Detail.RouteD(i.route.from.id, i.route.to.id)
-        is Insight.GoodTiming -> Detail.RouteD(i.d.route.from.id, i.d.route.to.id)
-        is Insight.MapRoute -> Detail.RouteD(i.advice.route.from.id, i.advice.route.to.id)
-        is Insight.TransitRoute -> Detail.RouteD(i.advice.route.from.id, i.advice.route.to.id)
-        is Insight.SuggestPlace -> Detail.PlaceD(i.place.id)
-        is Insight.SuggestSpot -> null
-        is Insight.PlaceGuess -> null
-    }
-    HCard(onClick = routeTarget?.let { t -> { nav.open(t) } }) {
-        Row(verticalAlignment = Alignment.Top) {
-            // Good news gets its own mark: a well done is not advice.
-            Icon(
-                if (i.positive) Icons.Outlined.Celebration else Icons.Outlined.Lightbulb, contentDescription = null,
-                tint = if (i.positive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.padding(top = 2.dp).size(20.dp),
-            )
-            Spacer(Modifier.size(Spacing.m))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                val (title, body) = insightText(i)
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            IconButton(onClick = { scope.launch { c.dismissInsight(i.id) } }) {
-                Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.dismiss))
-            }
-        }
-        // "Save it": the place's own dialog (name, kind, radius, map), one tap from here.
-        if (i is Insight.SuggestPlace || i is Insight.SuggestSpot) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                OutlinedButton(onClick = {
-                    when (i) {
-                        is Insight.SuggestPlace -> c.sharedPoints.editPlace(i.place.id)
-                        is Insight.SuggestSpot -> c.sharedPoints.newAt(i.spot.lat, i.spot.lon)
-                        else -> Unit
-                    }
-                }) { Text(stringResource(R.string.suggest_save)) }
-                TextButton(onClick = {
-                    when (i) {
-                        is Insight.SuggestPlace -> c.edit("suggested place ignored") { updatePlace(i.place.copy(ignored = true)) }
-                        is Insight.SuggestSpot -> c.edit("suggested spot ignored") { ignoreSpot(i.spot.lat, i.spot.lon) }
-                        else -> Unit
-                    }
-                }) { Text(stringResource(R.string.suggest_not_place)) }
-            }
-        }
-        if (i is Insight.PlaceGuess) {
-            val name = stringResource(if (i.kind == PlaceKind.HOME) R.string.kind_home else R.string.kind_work)
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                OutlinedButton(onClick = {
-                    c.edit("place guess confirmed") { saveAnchor(i.place.copy(kind = i.kind, name = name)); dismissInsight(i.id) }
-                }) { Text(stringResource(R.string.guess_yes, stringResource(if (i.kind == PlaceKind.HOME) R.string.kind_home_lower else R.string.kind_work_lower))) }
-                TextButton(onClick = { scope.launch { c.dismissInsight(i.id) } }) { Text(stringResource(R.string.guess_no)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun insightText(i: Insight): Pair<String, String> = InsightText.of(LocalContext.current, i)
 
 private val MODE_ORDER = listOf(Mode.WALK, Mode.BIKE, Mode.TRANSIT, Mode.CAR, Mode.WAIT)
 
@@ -258,7 +180,7 @@ private fun SummaryCard(s: Summary) {
     val modes = Hdyn.modes
     val avg = s.averageMovingS
     HCard {
-        Text(stringResource(R.string.summary_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.summary_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(stringResource(R.string.summary_moving, duration(s.thisWeek.movingS)), style = MaterialTheme.typography.titleLarge)
         Text(
             pluralStringResource(R.plurals.summary_trips, s.thisWeek.trips, s.thisWeek.trips) + " · " + distance(s.thisWeek.distanceM.toInt()),
@@ -317,6 +239,6 @@ private fun SummaryCard(s: Summary) {
                 )
             }
         }
-        Text(stringResource(R.string.summary_week_axis), style = Numeric.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.summary_week_axis), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

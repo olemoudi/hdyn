@@ -1,5 +1,7 @@
 package es.makensi.hdyn.ui.places
 
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Home
@@ -54,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import es.makensi.hdyn.R
 import es.makensi.hdyn.container
+import es.makensi.hdyn.core.analysis.Insight
 import es.makensi.hdyn.core.model.Place
 import es.makensi.hdyn.core.model.PlaceKind
 import es.makensi.hdyn.core.places.Places
@@ -62,6 +64,7 @@ import es.makensi.hdyn.tracking.Permissions
 import es.makensi.hdyn.ui.components.ConfirmDialog
 import es.makensi.hdyn.ui.components.EmptyState
 import es.makensi.hdyn.ui.components.HCard
+import es.makensi.hdyn.ui.components.InsightCard
 import es.makensi.hdyn.ui.components.SectionTitle
 import es.makensi.hdyn.ui.components.placeName
 import es.makensi.hdyn.ui.components.duration
@@ -157,22 +160,23 @@ fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
                 Text(stringResource(R.string.places_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val week = es.makensi.hdyn.core.analysis.PlaceTime.thisWeek(stats).mapNotNull { (id, s) -> places.firstOrNull { it.id == id }?.let { it to s } }
+            items(analysis.insights.filter { it.where == Insight.Where.PLACES }, key = { it.id }) { InsightCard(it, nav) }
             if (week.isNotEmpty()) item { WeekCard(week) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(it)) } }
             item { SectionTitle(stringResource(R.string.places_anchors)) }
             if (analysis.ready && anchors.isEmpty()) item { Text(stringResource(R.string.places_no_anchors), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(anchors, key = { it.id }) { p -> PlaceRow(p, places, stats[p.id]?.thisWeekS) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(p.id)) } }
+            itemsIndexed(anchors, key = { _, p -> p.id }) { i, p -> PlaceRow(p, i > 0, places, stats[p.id]?.thisWeekS) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(p.id)) } }
             item { SectionTitle(stringResource(R.string.places_learnt)) }
             if (analysis.ready && frequent.isEmpty()) {
                 item { EmptyState(Icons.Outlined.Place, stringResource(R.string.places_empty_title), stringResource(R.string.places_empty_body)) }
             }
-            items(frequent, key = { it.id }) { p -> PlaceRow(p, places, stats[p.id]?.thisWeekS) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(p.id)) } }
+            itemsIndexed(frequent, key = { _, p -> p.id }) { i, p -> PlaceRow(p, i > 0, places, stats[p.id]?.thisWeekS) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(p.id)) } }
             if (occasional.isNotEmpty()) {
                 item {
                     TextButton(onClick = { showOccasional = !showOccasional }) {
                         Text(pluralStringResource(if (showOccasional) R.plurals.places_hide_occasional else R.plurals.places_show_occasional, occasional.size, occasional.size))
                     }
                 }
-                if (showOccasional) items(occasional, key = { it.id }) { p -> PlaceRow(p, places, stats[p.id]?.thisWeekS) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(p.id)) } }
+                if (showOccasional) itemsIndexed(occasional, key = { _, p -> p.id }) { i, p -> PlaceRow(p, i > 0, places, stats[p.id]?.thisWeekS) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(p.id)) } }
             }
             item { Spacer(Modifier.height(96.dp)) }
         }
@@ -246,7 +250,7 @@ fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
 @Composable
 private fun WeekCard(week: List<Pair<Place, Long>>, onOpen: (String) -> Unit) {
     HCard {
-        Text(stringResource(R.string.places_week_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.places_week_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val max = week.first().second.coerceAtLeast(1)
         for ((p, s) in week.take(5)) {
             Row(
@@ -265,10 +269,11 @@ private fun WeekCard(week: List<Pair<Place, Long>>, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun PlaceRow(p: Place, all: List<Place>, weekS: Long?, onClick: () -> Unit) {
+private fun PlaceRow(p: Place, divider: Boolean, all: List<Place>, weekS: Long?, onClick: () -> Unit) {
     val guess = remember(p, all) { Places.guessKind(p, all) }
-    HCard(onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+    Column {
+        if (divider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
             Icon(kindIcon(p), null, tint = if (p.anchor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f)) {
                 Text(placeName(p), style = MaterialTheme.typography.titleMedium)

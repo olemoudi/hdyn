@@ -30,11 +30,14 @@ import androidx.compose.ui.res.stringResource
 import es.makensi.hdyn.R
 import es.makensi.hdyn.container
 import es.makensi.hdyn.core.analysis.Route
+import es.makensi.hdyn.core.analysis.Yearly
 import es.makensi.hdyn.ui.Detail
 import es.makensi.hdyn.ui.Nav
 import es.makensi.hdyn.ui.components.EmptyState
 import es.makensi.hdyn.ui.components.HCard
 import es.makensi.hdyn.ui.components.ModeBadge
+import es.makensi.hdyn.ui.components.NavRow
+import es.makensi.hdyn.ui.components.hours
 import es.makensi.hdyn.ui.components.SectionTitle
 import es.makensi.hdyn.ui.components.TripRow
 import es.makensi.hdyn.ui.components.dayLabel
@@ -43,6 +46,7 @@ import es.makensi.hdyn.ui.components.placeName
 import es.makensi.hdyn.ui.theme.Numeric
 import es.makensi.hdyn.ui.theme.Spacing
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 @androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,12 +72,17 @@ fun TripsScreen(nav: Nav) {
         )
         Tabs(tab) { tab = it }
         if (tab == 0) {
+            // What takes most of the year first: where a change is worth most.
+            val byCost = remember(analysis) {
+                val now = System.currentTimeMillis()
+                analysis.routes.map { it to Yearly.cost(it, now) }.sortedByDescending { it.second?.movingS ?: 0 }
+            }
             LazyColumn(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 item { Spacer(Modifier.height(Spacing.s)) }
                 if (analysis.ready && analysis.routes.isEmpty()) {
                     item { EmptyState(Icons.Outlined.Route, stringResource(R.string.empty_routes_title), stringResource(R.string.empty_routes_body)) }
                 }
-                items(analysis.routes, key = { it.key }) { r -> RouteCard(r) { nav.open(Detail.RouteD(r.from.id, r.to.id)) } }
+                items(byCost, key = { it.first.key }) { (r, cost) -> RouteCard(r, cost) { nav.open(Detail.RouteD(r.from.id, r.to.id)) } }
                 item { Spacer(Modifier.height(Spacing.xl)) }
             }
         } else {
@@ -81,7 +90,11 @@ fun TripsScreen(nav: Nav) {
                 analysis.knowledge.trips.sortedByDescending { it.start }
                     .groupBy { Instant.ofEpochMilli(it.start).atZone(ZoneId.systemDefault()).toLocalDate() }
             }
+            val steps by c.steps.flow.collectAsState()
             LazyColumn(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
+                item(key = "steps") {
+                    NavRow(stringResource(R.string.steps_title), stringResource(R.string.steps_today, "%,d".format(steps[LocalDate.now()] ?: 0L))) { nav.open(Detail.Steps) }
+                }
                 if (analysis.ready && byDay.isEmpty()) {
                     item { EmptyState(Icons.Outlined.Route, stringResource(R.string.empty_trips_title), stringResource(R.string.empty_trips_body)) }
                 }
@@ -96,7 +109,7 @@ fun TripsScreen(nav: Nav) {
 }
 
 @Composable
-private fun RouteCard(r: Route, onClick: () -> Unit) {
+private fun RouteCard(r: Route, cost: Yearly.Cost?, onClick: () -> Unit) {
     val best = r.variants.filter { it.stats != null }.minByOrNull { it.stats!!.medianS }
     HCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
@@ -115,7 +128,11 @@ private fun RouteCard(r: Route, onClick: () -> Unit) {
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) { r.variants.forEach { ModeBadge(it.mode, size = 28) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+            r.variants.map { it.mode }.distinct().forEach { ModeBadge(it, size = 28) }
+            Spacer(Modifier.weight(1f))
+            cost?.let { Text(stringResource(R.string.route_year_short, hours(it.movingS)), style = MaterialTheme.typography.bodyMedium) }
+        }
         if (r.comparisons.any { it.consistent }) {
             Text(stringResource(R.string.route_has_winner), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
         }

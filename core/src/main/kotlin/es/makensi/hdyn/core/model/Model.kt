@@ -157,6 +157,34 @@ data class Place(
     val ignored: Boolean = false,
 )
 
+@Serializable
+enum class TrialOutcome {
+    @SerialName("faster") FASTER,
+    @SerialName("slower") SLOWER,
+    @SerialName("same") SAME,
+    /** Stopped by the user, or not travelled enough in time. */
+    @SerialName("dropped") DROPPED,
+}
+
+/** "Let me try it a few times": another way of doing a route, measured against the usual one. */
+@Serializable
+data class Trial(
+    val id: String,
+    val from: String,
+    val to: String,
+    val mode: Mode,
+    val startedAt: Long,
+    /** A way already travelled, or else [track]: the line proposed by the map or the timetable. */
+    val variantKey: String? = null,
+    val track: String = "",
+    /** What the user reads for a proposal: the lines to take. Empty = another way by the same mode. */
+    val label: String = "",
+    val endedAt: Long? = null,
+    val outcome: TrialOutcome? = null,
+    /** Seconds a trip, positive = quicker than the usual way. */
+    val deltaS: Int = 0,
+)
+
 /**
  * Everything HDYN has learnt, in one compact file: the thing that is backed up.
  * Raw positions are never kept beyond the trip in progress.
@@ -169,6 +197,8 @@ data class Knowledge(
     /** User's names for route variants, keyed by [es.makensi.hdyn.core.analysis.Variant.key]. */
     val variantNames: Map<String, String> = emptyMap(),
     val nextPlaceNumber: Int = 1,
+    /** Ways the user is trying, or tried, on a route ([es.makensi.hdyn.core.analysis.Trials]); newest last, capped. */
+    val trials: List<Trial> = emptyList(),
 ) {
     companion object { const val VERSION = 1 }
 }

@@ -32,6 +32,7 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         if (fix != null) c.tracker.onFixes(listOf(fix), "watchdog") else DiagLog.i("Watchdog", "no position")
         c.tracker.onTick(System.currentTimeMillis())
         if (c.tracker.state.value.phase != Phase.MOVING) c.maintain() // at rest only: never compete with a trip
+        c.tellNewInsight()
         if (c.tracker.state.value.phase == Phase.MOVING && !TrackingService.running) {
             DiagLog.i("Watchdog", "moving without the service: starting it")
             TrackingService.start(applicationContext, "watchdog")

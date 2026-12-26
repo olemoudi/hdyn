@@ -38,8 +38,10 @@ object TripNotifications {
         })
     }
 
-    private fun open(ctx: Context) = PendingIntent.getActivity(
-        ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    /** [routeKey]: open that route's screen. */
+    private fun open(ctx: Context, routeKey: String? = null) = PendingIntent.getActivity(
+        ctx, if (routeKey == null) 0 else 1,
+        Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).apply { routeKey?.let { putExtra(MainActivity.EXTRA_ROUTE, it) } },
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -79,17 +81,17 @@ object TripNotifications {
     }
 
     /** One silent "did you notice?" with what HDYN just found. False when it could not be posted. */
-    fun insight(ctx: Context, title: String, body: String, positive: Boolean): Boolean {
+    fun insight(ctx: Context, title: String, body: String, routeKey: String): Boolean {
         if (!canPost(ctx)) return false
         val n = NotificationCompat.Builder(ctx, CH_INSIGHTS)
             .setSmallIcon(R.drawable.ic_stat_hdyn)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setSubText(ctx.getString(if (positive) R.string.notif_insight_good else R.string.notif_insight_sub))
+            .setSubText(ctx.getString(R.string.notif_insight_sub))
             .setAutoCancel(true)
             .setSilent(true)
-            .setContentIntent(open(ctx))
+            .setContentIntent(open(ctx, routeKey))
             .build()
         @Suppress("MissingPermission")
         NotificationManagerCompat.from(ctx).notify(ID_INSIGHT, n)

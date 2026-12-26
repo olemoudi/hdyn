@@ -56,32 +56,6 @@ import java.util.Locale
 
 private fun n(v: Long?): String = v?.let { NumberFormat.getIntegerInstance().format(it) } ?: "–"
 
-/** Today's steps against the usual, for Home; opens the statistics. */
-@Composable
-fun StepsCard(onOpen: () -> Unit) {
-    val c = LocalContext.current.container
-    val days by c.steps.flow.collectAsState()
-    val s = remember(days) { StepStats.of(days, LocalDate.now()) }
-    HCard(onClick = onOpen) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            Icon(Icons.AutoMirrored.Outlined.DirectionsWalk, null, tint = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.steps_today, n(s.today)), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    s.avg30?.let { stringResource(R.string.steps_avg30, n(it)) } ?: stringResource(R.string.steps_counting_since_now),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        s.avg30?.let { avg ->
-            LinearProgressIndicator(
-                progress = { (s.today.toFloat() / avg.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth(), trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StepsScreen(onBack: () -> Unit) {

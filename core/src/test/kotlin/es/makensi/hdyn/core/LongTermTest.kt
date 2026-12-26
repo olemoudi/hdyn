@@ -39,30 +39,20 @@ class LongTermTest {
     }
 
     @Test
-    fun `advice already followed turns into a well done`() {
+    fun `advice already followed is not given again`() {
         val (inputs, _) = Simulator.generate(LocalDate.of(2026, 1, 5), 110, zone)
         val k = Simulator.run(inputs, zone).first
         val routes = Routes.of(k, zone)
         val home = Places.match(k.places, Simulator.HOME.lat, Simulator.HOME.lon)!!
         val toWork = routes.first { it.from.id == home.id && it.to.id != home.id && Geo.distanceM(it.to.lat, it.to.lon, Simulator.WORK.lat, Simulator.WORK.lon) < 300 }
-        val win = Insights.fastestWin(toWork)!!
-        // The user has been taking the fastest way for the last five weeks: drop the other ways' recent trips.
         val end = k.trips.maxOf { it.end }
+        val win = Insights.fastestWin(toWork, end)!!
+        assertTrue(Insights.of(k, routes, zone).any { it is Insight.FasterVariant && it.route.key == toWork.key })
+        // The user has been taking the fastest way for the last five weeks: drop the other ways' recent trips.
         val others = toWork.variants.filter { it.key != win.faster.key }.flatMap { it.trips }.filter { it.start > end - 35 * 86_400_000L }.map { it.id }.toSet()
         val converted = k.copy(trips = k.trips.filter { it.id !in others })
         val after = Insights.of(converted, Routes.of(converted, zone), zone)
-        val best = after.filterIsInstance<Insight.AlreadyBest>().firstOrNull { it.route.key == toWork.key }
-        assertTrue(best != null && best.positive, after.joinToString { it.id })
         assertTrue(after.none { it is Insight.FasterVariant && it.route.key == toWork.key }, "no advice to do what is already done")
-
-        // Leaving at the good time for the last two months: drop the recent departures on the slower side.
-        val d = Insights.of(k, routes, zone).filterIsInstance<Insight.DepartureTime>().first()
-        val late = d.variant.trips.filter { t ->
-            t.start > end - 60 * 86_400_000L && (Insights.minuteOfDay(t.start, zone) < d.splitMinute) != d.earlierIsFaster
-        }.map { it.id }.toSet()
-        val punctual = k.copy(trips = k.trips.filter { it.id !in late })
-        val good = Insights.of(punctual, Routes.of(punctual, zone), zone).filterIsInstance<Insight.GoodTiming>()
-        assertTrue(good.any { it.d.variant.key == d.variant.key }, "GoodTiming for ${d.id}")
     }
 
     @Test

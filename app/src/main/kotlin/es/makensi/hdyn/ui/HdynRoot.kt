@@ -55,6 +55,8 @@ sealed interface Detail {
     data class TripD(val id: String) : Detail { override val key get() = "trip:$id" }
     data class RouteD(val from: String, val to: String) : Detail { override val key get() = "route:$from>$to" }
     data object Diagnostics : Detail { override val key get() = "diagnostics" }
+    data object Backup : Detail { override val key get() = "backup" }
+    data object Updates : Detail { override val key get() = "updates" }
     data class PlaceD(val id: String) : Detail { override val key get() = "place:$id" }
     data object Steps : Detail { override val key get() = "steps" }
 }
@@ -72,6 +74,12 @@ fun HdynRoot() {
     // A point shared into HDYN is handled by the Places screen: go there.
     val shared by LocalContext.current.container.sharedPoints.flow.collectAsState()
     LaunchedEffect(shared) { if (shared != null) { nav.stack.clear(); tab = Tab.PLACES } }
+    val openRoute = LocalContext.current.container.openRoute
+    val route by openRoute.collectAsState()
+    LaunchedEffect(route) {
+        val ends = route?.split('>')?.takeIf { it.size == 2 } ?: return@LaunchedEffect
+        nav.stack.clear(); nav.open(Detail.RouteD(ends[0], ends[1])); openRoute.value = null
+    }
     BackHandler(enabled = nav.stack.isNotEmpty()) { nav.back() }
     BackHandler(enabled = nav.stack.isEmpty() && tab != Tab.HOME) { tab = Tab.HOME }
 
@@ -112,6 +120,8 @@ fun HdynRoot() {
                     is Detail.RouteD -> RouteDetailScreen(target.from, target.to, nav)
                     Detail.Steps -> es.makensi.hdyn.ui.steps.StepsScreen(onBack = nav::back)
                     is Detail.PlaceD -> es.makensi.hdyn.ui.places.PlaceDetailScreen(target.id, onBack = nav::back)
+                    Detail.Backup -> es.makensi.hdyn.ui.settings.BackupScreen(onBack = nav::back)
+                    Detail.Updates -> es.makensi.hdyn.ui.settings.UpdatesScreen(onBack = nav::back)
                     Detail.Diagnostics -> es.makensi.hdyn.ui.settings.DiagnosticsRoute(onBack = nav::back)
                 } }
             }

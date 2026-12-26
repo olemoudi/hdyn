@@ -1,5 +1,8 @@
 package es.makensi.hdyn.ui.settings
 
+import es.makensi.hdyn.ui.components.clock
+import es.makensi.hdyn.ui.components.shortDate
+import es.makensi.hdyn.ui.components.NavRow
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.RadioButton
 import androidx.compose.ui.res.pluralStringResource
@@ -20,8 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -141,21 +142,16 @@ fun SettingsScreen(nav: Nav) {
             }
         }
 
-        SectionTitle(stringResource(R.string.set_backup))
-        BackupSection()
-
-        SectionTitle(stringResource(R.string.set_updates))
-        HCard { UpdatesSection() }
-
-        SectionTitle(stringResource(R.string.set_diagnostics))
-        HCard(onClick = { nav.open(Detail.Diagnostics) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.diag_title), style = MaterialTheme.typography.bodyLarge)
-                    Text(stringResource(R.string.diag_row_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
-            }
+        SectionTitle(stringResource(R.string.set_app))
+        HCard {
+            NavRow(
+                stringResource(R.string.set_backup),
+                backupProblemText(s.lastBackupError) ?: if (s.lastBackupAt > 0) stringResource(R.string.backup_last, shortDate(s.lastBackupAt), clock(s.lastBackupAt)) else stringResource(R.string.backup_never),
+                alert = s.lastBackupError != null,
+            ) { nav.open(Detail.Backup) }
+            val (updates, blocked) = updatesSummary()
+            NavRow(stringResource(R.string.update_title), updates, alert = blocked) { nav.open(Detail.Updates) }
+            NavRow(stringResource(R.string.diag_title), stringResource(R.string.diag_row_hint)) { nav.open(Detail.Diagnostics) }
         }
 
         if (BuildConfig.DEBUG) {
@@ -181,10 +177,10 @@ fun SettingsScreen(nav: Nav) {
                 scope.launch {
                     val zone = ZoneId.systemDefault()
                     val k = withContext(Dispatchers.Default) {
-                        val (inputs, _) = Simulator.generate(LocalDate.now().minusDays(42), 42, zone)
+                        val (inputs, _) = Simulator.generate(LocalDate.now().minusDays(140), 140, zone)
                         Simulator.run(inputs, zone).first
                     }
-                    c.knowledge.replace(k)
+                    c.knowledge.replace { k }
                     // Demo steps for the statistics screen: ~400 days, busier weekdays, a summer dip.
                     val rnd = java.util.Random(7)
                     c.steps.restore((1L..400L).associate { back ->
@@ -208,24 +204,27 @@ private fun PermissionsCard() {
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
     val done = remember(tick) { setupDone(ctx) }
     HCard {
-        for (step in SetupStep.entries) {
-            val ok = done[step] == true
+        // What is missing gets a row and its button; what is granted, one line.
+        val missing = SetupStep.entries.filter { done[it] != true }
+        for (step in missing) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Icon(
-                    if (ok) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
-                    contentDescription = stringResource(if (ok) R.string.state_done else R.string.state_pending),
-                    tint = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(20.dp),
+                    Icons.Outlined.ErrorOutline, contentDescription = stringResource(R.string.state_pending),
+                    tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp),
                 )
                 Text(stringResource(stepTitle(step)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                if (!ok) {
-                    TextButton(onClick = {
-                        ctx.startActivity(
-                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    }) { Text(stringResource(R.string.fix)) }
-                }
+                TextButton(onClick = {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }) { Text(stringResource(R.string.fix)) }
             }
+        }
+        if (missing.isEmpty()) {
+            Text(stringResource(R.string.perms_all), style = MaterialTheme.typography.bodyMedium)
+        } else if (missing.size < SetupStep.entries.size) {
+            val granted = (SetupStep.entries - missing.toSet()).map { stringResource(stepTitle(it)) }
+            Text(stringResource(R.string.perms_granted, granted.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(stringResource(R.string.set_ledger_title), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = Spacing.s))
         val sum = remember(tick) { c.ledger.summary() }

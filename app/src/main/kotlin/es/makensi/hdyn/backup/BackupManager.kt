@@ -13,17 +13,18 @@ import es.makensi.hdyn.container
 import es.makensi.hdyn.core.crypto.BackupCrypto
 import es.makensi.hdyn.core.crypto.NotABackupException
 import es.makensi.hdyn.core.crypto.WrongPassphraseException
+import es.makensi.hdyn.core.model.KnowledgeOps
 import es.makensi.hdyn.core.store.BackupPayload
 import es.makensi.hdyn.core.store.BackupRotation
 import es.makensi.hdyn.core.store.BackupSplit
 import java.time.LocalDate
-import es.makensi.hdyn.core.store.KnowledgeCodec
 import es.makensi.hdyn.data.KnowledgeRepo
 import es.makensi.hdyn.data.SecretsStore
 import es.makensi.hdyn.data.SettingsStore
 import es.makensi.hdyn.diag.DiagLog
 import es.makensi.hdyn.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -45,6 +46,7 @@ class BackupManager(
     private val secrets: SecretsStore,
     private val remote: BackupRemote,
     private val steps: es.makensi.hdyn.data.StepsStore,
+    private val onRestored: suspend () -> Unit = {},
 ) {
     data class Restored(val trips: Int, val places: Int, val createdAt: Long)
 
@@ -58,18 +60,19 @@ class BackupManager(
 
     private fun hash(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }.take(16)
 
-    /** The whole knowledge in one sealed file (saving to a file: no archives to fetch). */
-    suspend fun sealed(passphrase: String): ByteArray = withContext(Dispatchers.Default) {
+    private suspend fun payload(): BackupPayload {
         knowledge.ensureLoaded()
-        val payload = BackupPayload(
+        return BackupPayload(
             createdAt = System.currentTimeMillis(),
             appVersion = BuildConfig.VERSION_NAME,
             knowledge = knowledge.value,
             settings = settings.encode(settings.value.forBackup()),
             steps = steps.forBackup(),
         )
-        BackupCrypto.seal(payload.encode(), passphrase)
     }
+
+    /** The whole knowledge in one sealed file (saving to a file: no archives to fetch). */
+    suspend fun sealed(passphrase: String): ByteArray = withContext(Dispatchers.Default) { BackupCrypto.seal(payload().encode(), passphrase) }
 
     /**
      * [manual]: back up even if nothing changed since the last one. The whole knowledge in one sealed file, kept
@@ -81,10 +84,11 @@ class BackupManager(
         if (s.backupRepo.isBlank()) throw BackupException(BackupProblem.NOT_CONFIGURED)
         if (secrets.githubToken().isNullOrBlank()) throw BackupException(BackupProblem.NO_TOKEN)
         val pass = secrets.backupPassphrase()?.takeIf { it.isNotEmpty() } ?: throw BackupException(BackupProblem.NO_PASSPHRASE)
-        knowledge.ensureLoaded()
-        val h = withContext(Dispatchers.Default) { hash(KnowledgeCodec.encode(knowledge.value)) }
+        // Everything it carries counts as a change: settings and steps too, not only trips (until 0.1.11).
+        val payload = payload()
+        val h = withContext(Dispatchers.Default) { hash(payload.copy(createdAt = 0, appVersion = "").encode()) }
         if (!manual && h == s.lastBackupHash) { DiagLog.i("Backup", "unchanged: skipped"); return@runCatchingCancellable }
-        val bytes = sealed(pass)
+        val bytes = withContext(Dispatchers.Default) { BackupCrypto.seal(payload.encode(), pass) }
         remote.putRotated(s.backupRepo, bytes, LocalDate.now()).getOrElse { throw BackupException(problemOf(it), it) }
         val cleaned = s.oldFormatCleaned || remote.deleteFiles(
             s.backupRepo, listOf(s.backupPath) + s.archiveHashes.keys.mapNotNull { it.toIntOrNull()?.let { y -> archivePath(s.backupPath, y) } },
@@ -139,7 +143,8 @@ class BackupManager(
 
     /**
      * Opens a backup (from GitHub or a file) and its yearly archives ([archive] fetches one; a file backup has
-     * none), then replaces the knowledge; the old file is kept aside. Nothing is replaced if any piece fails.
+     * none), then replaces the knowledge, keeping trips this phone made after it ([KnowledgeOps.restore]); the old
+     * file is kept aside. Nothing is replaced if any piece fails.
      */
     suspend fun restoreBytes(bytes: ByteArray, passphrase: String, archive: (suspend (Int) -> ByteArray)? = null): Restored {
         val main = open(bytes, passphrase)
@@ -148,16 +153,21 @@ class BackupManager(
             open(fetch(y), passphrase).knowledge
         }
         val payload = main.copy(knowledge = BackupSplit.join(main.knowledge, archives))
-        knowledge.replace(payload.knowledge)
-        steps.restore(payload.steps)
-        payload.settings?.let { e ->
-            runCatching { settings.decode(e) }.getOrNull()?.let { restored ->
-                // Keep this phone's own bookkeeping and the backup target it already uses.
-                settings.update { cur -> restored.copy(trackingPaused = cur.trackingPaused, backupRepo = cur.backupRepo.ifBlank { restored.backupRepo }, introDone = cur.introDone, lastBackupAt = cur.lastBackupAt, lastBackupHash = "", lastBackupError = null) }
+        // From here to the end whatever happens to the screen that asked: half a restore is a loss.
+        return withContext(NonCancellable) {
+            knowledge.replace { KnowledgeOps.restore(payload.knowledge, it, java.time.ZoneId.systemDefault()) }
+            steps.restore(payload.steps)
+            payload.settings?.let { e ->
+                runCatching { settings.decode(e) }.getOrNull()?.let { restored ->
+                    // Keep this phone's own bookkeeping and the backup target it already uses.
+                    settings.update { cur -> restored.copy(trackingPaused = cur.trackingPaused, backupRepo = cur.backupRepo.ifBlank { restored.backupRepo }, introDone = cur.introDone, lastBackupAt = cur.lastBackupAt, lastBackupHash = "", lastBackupError = null) }
+                }
             }
+            val now = knowledge.value
+            DiagLog.i("Backup", "restored trips=${payload.knowledge.trips.size} places=${payload.knowledge.places.size} steps days=${payload.steps.size}; kept from this phone: ${now.trips.size - payload.knowledge.trips.size} trips")
+            onRestored()
+            Restored(now.trips.size, now.places.size, payload.createdAt)
         }
-        DiagLog.i("Backup", "restored trips=${payload.knowledge.trips.size} places=${payload.knowledge.places.size}")
-        return Restored(payload.knowledge.trips.size, payload.knowledge.places.size, payload.createdAt)
     }
 }
 

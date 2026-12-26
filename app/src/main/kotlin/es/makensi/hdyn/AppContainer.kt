@@ -5,12 +5,15 @@ import android.content.Context
 import es.makensi.hdyn.backup.BackupManager
 import es.makensi.hdyn.backup.BackupRemote
 import es.makensi.hdyn.backup.BackupWorker
+import es.makensi.hdyn.core.analysis.Departures
 import es.makensi.hdyn.core.analysis.Insight
 import es.makensi.hdyn.core.analysis.Insights
+import es.makensi.hdyn.core.analysis.Leave
 import es.makensi.hdyn.core.analysis.Route
 import es.makensi.hdyn.core.analysis.Routes
 import es.makensi.hdyn.core.analysis.Summaries
 import es.makensi.hdyn.core.analysis.Summary
+import es.makensi.hdyn.core.analysis.Trials
 import es.makensi.hdyn.core.analysis.TripFilter
 import es.makensi.hdyn.core.detect.Phase
 import es.makensi.hdyn.core.analysis.PlaceStats
@@ -21,6 +24,7 @@ import es.makensi.hdyn.core.model.Knowledge
 import es.makensi.hdyn.core.model.KnowledgeOps
 import es.makensi.hdyn.core.model.Mode
 import es.makensi.hdyn.core.model.Place
+import es.makensi.hdyn.core.model.Trial
 import es.makensi.hdyn.core.store.Retention
 import es.makensi.hdyn.data.KnowledgeRepo
 import es.makensi.hdyn.data.SecretsStore
@@ -57,10 +61,12 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.io.File
@@ -92,8 +98,10 @@ class AppContainer(val app: Application) {
     val tracker = Tracker(app, knowledge, settings, stops)
     val backupRemote = BackupRemote(Http.client, token = { secrets.githubToken() })
     val steps = StepsStore(app, File(app.filesDir, "steps.json"))
-    val backup = BackupManager(knowledge, settings, secrets, backupRemote, steps)
+    val backup = BackupManager(knowledge, settings, secrets, backupRemote, steps, onRestored = ::afterRestore)
     val sharedPoints = SharedPoints(scope)
+    /** A route a notification asked to open, until the UI takes it. */
+    val openRoute = MutableStateFlow<String?>(null)
     val zone: ZoneId get() = ZoneId.systemDefault()
 
     // Only the settings analysis reads: other settings writes (backup times, notified insights) must not redo it.
@@ -112,21 +120,30 @@ class AppContainer(val app: Application) {
 
     init {
         // Analysis is recomputed when the knowledge changes (a trip ended): the moment something new can appear.
-        scope.launch { analysis.collect { if (it.ready) tellNewInsight(it.insights) } }
+        scope.launch {
+            analysis.collect {
+                if (!it.ready) return@collect
+                if (it.knowledge.trials.any { t -> t.endedAt == null }) knowledge.update { k -> Trials.settle(k, Routes.of(k, zone), zone, System.currentTimeMillis()) }
+                tellNewInsight()
+            }
+        }
     }
 
     /**
-     * "Hey, did you notice?" — the most important insight not told yet, as one silent notification, at most
-     * one a day; the rest wait on Home (and for the next days). Not while the app is open: it is on screen.
+     * "Hey, did you notice?" — the advice worth most not told yet, or a trial's answer, as one silent notification,
+     * at most one a day and in the evening, when there is time to read it and tomorrow's trip to try it on. The rest
+     * wait on Home. Not while the app is open: it is on screen. Called when the analysis changes and by the watchdog.
      */
-    private suspend fun tellNewInsight(insights: List<Insight>) {
+    suspend fun tellNewInsight() {
         val s = settings.value
-        if (!s.notifyInsights || insights.isEmpty()) return
+        if (!s.notifyInsights) return
+        val insights = analysis.first { it.ready }.insights.filter { it is Insight.Advice || it is Insight.TrialResult }
         val fresh = insights.firstOrNull { it.id !in s.notifiedInsights } ?: return
         val today = java.time.LocalDate.now().toString()
         val visible = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        if (!visible && s.lastInsightNotifyDay == today) return
-        val posted = !visible && InsightText.of(app, fresh).let { (title, body) -> TripNotifications.insight(app, title, body, fresh.positive) }
+        if (!visible && (s.lastInsightNotifyDay == today || java.time.LocalTime.now().hour !in TELL_HOURS)) return
+        val routeKey = when (fresh) { is Insight.Advice -> fresh.route.key; is Insight.TrialResult -> fresh.route.key; else -> return }
+        val posted = !visible && InsightText.of(app, fresh).let { (title, body) -> TripNotifications.insight(app, title, body, routeKey) }
         DiagLog.i("Insights", "new ${fresh.id.substringBefore(':')} ${if (posted) "notified" else if (visible) "shown in app" else "not notified (no permission)"}")
         settings.update {
             it.copy(
@@ -134,6 +151,34 @@ class AppContainer(val app: Application) {
                 lastInsightNotifyDay = if (posted) today else it.lastInsightNotifyDay,
             )
         }
+    }
+
+    /** The next usual trip and when to leave for it; null when none is expected. */
+    fun nextLeave(now: Long = System.currentTimeMillis()): Leave? {
+        val a = analysis.value
+        val s = tracker.state.value
+        val here = s.stay?.takeIf { s.phase == Phase.STAYING }?.let { Places.match(a.knowledge.places, it.lat, it.lon)?.id }
+        return Departures.next(a.knowledge, a.routes, zone, now, here, settings.value.arriveBy)
+    }
+
+    /** When to leave on [r] the next day there is enough to say (weekdays and weekends differ). */
+    fun leaveOn(r: Route): Leave? {
+        val today = java.time.LocalDate.now()
+        return (0L..6L).firstNotNullOfOrNull { Departures.leave(r, today.plusDays(it), zone, System.currentTimeMillis(), settings.value.arriveBy[r.key]) }
+    }
+
+    suspend fun setArriveBy(routeKey: String, minute: Int?) = settings.update {
+        it.copy(arriveBy = if (minute == null) it.arriveBy - routeKey else it.arriveBy + (routeKey to minute))
+    }
+
+    suspend fun startTrial(t: Trial) = knowledge.update { Trials.start(it, t) }
+    suspend fun dropTrial(id: String) = knowledge.update { Trials.drop(it, id, System.currentTimeMillis()) }
+
+    /** An older backup gets the one-time corrections again, and the opt-ins it brought get their jobs. */
+    private suspend fun afterRestore() {
+        app.getSharedPreferences("maintenance", Context.MODE_PRIVATE).edit().clear().apply()
+        maintain()
+        scheduleBackground()
     }
 
     /** A route recomputed with a filter (route screen chips). */
@@ -240,7 +285,7 @@ class AppContainer(val app: Application) {
     suspend fun nameVariant(key: String, name: String?) = knowledge.update {
         it.copy(variantNames = if (name.isNullOrBlank()) it.variantNames - key else it.variantNames + (key to name.trim()))
     }
-    suspend fun dismissInsight(id: String) = settings.update { it.copy(dismissedInsights = it.dismissedInsights + id) }
+    suspend fun dismissInsight(id: String) = settings.update { it.copy(dismissedInsights = (it.dismissedInsights + id).toList().takeLast(500).toSet()) }
 
     /** Settings → backup "Check access": the repository exists, is private and the token can write to it. */
     suspend fun validateBackupRepo(repo: String): Result<Unit> = backupRemote.validate(repo)
@@ -318,7 +363,8 @@ class AppContainer(val app: Application) {
             "trips=${k.trips.size} excluded=${k.trips.count { it.excluded }} byUser=${k.trips.count { it.modeByUser != null }} file=${knowledge.sizeBytes()}B",
             "modes " + k.trips.groupingBy { it.effectiveMode }.eachCount().entries.joinToString { "${it.key}=${it.value}" },
             "places=${k.places.size} anchors=${k.places.count { it.anchor }} frequent=${k.places.count { it.visits >= 2 }} ignored=${k.places.count { it.ignored }}",
-            "routes=${analysis.value.routes.size} insights=${analysis.value.insights.size} dismissed=${st.dismissedInsights.size}",
+            "routes=${analysis.value.routes.size} insights=${analysis.value.insights.groupingBy { it.id.substringBefore(':') }.eachCount()} dismissed=${st.dismissedInsights.size}",
+            "trials=${k.trials.groupingBy { it.outcome?.name ?: "going on" }.eachCount()} arrival times set=${st.arriveBy.size}",
             "last trips: " + k.trips.takeLast(5).joinToString { "${it.id.takeLast(6)} ${it.durationS / 60}m ${it.mode} doubt=${it.startUncertaintyS}s" },
             "transit stops opt-in=${st.transitStops} tiles=${stops.tileCount()}",
             "map tiles opt-in=${st.mapTiles}",
@@ -342,5 +388,8 @@ class AppContainer(val app: Application) {
         if (settings.value.compareTransit) TimetablesWorker.schedule(app)
     }
 }
+
+/** When findings are told. */
+private val TELL_HOURS = 19..21
 
 val Context.container: AppContainer get() = (applicationContext as HdynApp).container

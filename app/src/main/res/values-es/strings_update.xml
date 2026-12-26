@@ -18,7 +18,7 @@
     <string name="update_state_ready">%1$s está lista: se instala cuando salgas de la app.</string>
     <string name="update_state_declined">%1$s está descargada. Se canceló la instalación: pulsa «Instalar ahora» para terminarla.</string>
     <string name="update_state_wifi">Esperando a una wifi para descargar la actualización.</string>
-    <string name="update_state_needs_token">Las actualizaciones necesitan un token de GitHub: añádelo abajo.</string>
+    <string name="update_state_needs_token">Las actualizaciones necesitan un token de GitHub: añádelo en Ajustes, Copia cifrada.</string>
     <string name="update_state_failed">La última comprobación falló (%1$s). Volverá a intentarlo sola.</string>
 
     <string name="update_channel_title">Canal de actualizaciones</string>

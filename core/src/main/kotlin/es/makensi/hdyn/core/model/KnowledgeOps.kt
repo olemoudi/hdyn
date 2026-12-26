@@ -173,6 +173,23 @@ object KnowledgeOps {
         if (mode == t.mode || (mode != Mode.CAR && mode != Mode.TRANSIT)) t else t.copy(legs = legs, mode = mode, reasons = reasons)
     })
 
+    /**
+     * A restore: the [backup], plus what this phone recorded after it (a new phone travels before its owner gets
+     * round to restoring). Later trips go in as if they ended now, so they find the backup's places; anchors set
+     * here that the backup lacks stay.
+     */
+    fun restore(backup: Knowledge, current: Knowledge, zone: ZoneId): Knowledge {
+        var k = backup
+        for (p in current.places) {
+            if (!p.anchor || Places.match(k.places, p.lat, p.lon) != null) continue
+            k = k.copy(places = k.places + p.copy(id = newPlaceId(k)), nextPlaceNumber = k.nextPlaceNumber + 1)
+        }
+        val until = backup.trips.maxOfOrNull { it.end } ?: 0L
+        val ids = backup.trips.map { it.id }.toSet()
+        for (t in current.trips.sortedBy { it.start }) if (t.start >= until && t.id !in ids) k = addTrip(k, t, zone)
+        return k
+    }
+
     /** "Not a place" for a spot that is no place yet: remembered as an ignored place, never suggested again. */
     fun ignoreSpot(k: Knowledge, lat: Double, lon: Double): Knowledge =
         k.copy(places = k.places + Place(id = newPlaceId(k), lat = lat, lon = lon, radiusM = 100, ignored = true), nextPlaceNumber = k.nextPlaceNumber + 1)

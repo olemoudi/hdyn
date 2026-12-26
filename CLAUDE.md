@@ -27,7 +27,7 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
 - `:core` — pure JVM, all logic, fully unit-tested (`./gradlew :core:test`): `detect/` (TripDetector state
   machine, TripBuilder legs + car/transit classification with reasons, Engine = detector+journal+builder+
   knowledge), `places/`, `analysis/` (Routes/variants/head-to-head comparison matched by departure time,
-  Insights, Summaries), `model/` (Model, KnowledgeOps), `store/` (KnowledgeCodec, BackupPayload),
+  Insights, Departures, Trials, Yearly, Summaries), `model/` (Model, KnowledgeOps), `store/` (KnowledgeCodec, BackupPayload),
   `crypto/BackupCrypto`, `transit/` (Stops; timetables, journey planner, advice), `roads/` (street graph, router, map advice), `demo/Simulator` (synthetic weeks through the real Engine:
   end-to-end tests and the debug build's demo data).
 - `:app` — `tracking/` (Tracker, TrackingService, QuietCheck, Fences, ActivityWatch, WatchdogWorker, BatteryLedger),
@@ -44,6 +44,7 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
   test is the end-to-end check: keep it green and extend it when behaviour changes).
 - `Knowledge` is the backup: fields are additive with defaults; `@SerialName`s of Mode/Reason/PlaceKind are
   frozen (on disk and in backups). Bump `Knowledge.VERSION` only with a migration; a newer file is refused.
+- Findings must be true: a new or changed insight goes through `FalseFindingsTest` (noise must yield nothing).
 - Battery: nothing polls at rest (geofence + activity transitions + 30-min watchdog). GPS only in
   `TrackingService`, inside the daily GPS budget of the user's `PowerLevel` (off the charger),
   accounted in `BatteryLedger` and shown as an estimated % of battery (`BatteryCost`, see architecture).

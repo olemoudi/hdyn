@@ -34,8 +34,9 @@ fun tripTitle(t: Trip, places: Map<String, Place>): String {
 @Composable
 fun variantName(v: Variant): String = v.name ?: stringResource(R.string.variant_letter, v.letter.toString(), modeName(v.mode))
 
+/** [title]: what tells the trips of this list apart, when it is not the places. */
 @Composable
-fun TripRow(t: Trip, places: Map<String, Place>, onClick: () -> Unit) {
+fun TripRow(t: Trip, places: Map<String, Place>, title: String = tripTitle(t, places), onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = Spacing.touch).clickable(onClick = onClick).padding(vertical = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
@@ -44,7 +45,7 @@ fun TripRow(t: Trip, places: Map<String, Place>, onClick: () -> Unit) {
         ModeBadge(t.effectiveMode)
         Column(Modifier.weight(1f)) {
             Text(
-                tripTitle(t, places), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textDecoration = if (t.excluded) TextDecoration.LineThrough else null,
             )
             Text(

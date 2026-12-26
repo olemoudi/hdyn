@@ -31,7 +31,7 @@ import java.time.format.DateTimeFormatter
 
 /** Public transport by the timetable next to the usual way: always the figures, and what is worth trying. */
 @Composable
-fun TransitCompareCard(route: Route, advice: TransitAdvice?) {
+fun TransitCompareCard(route: Route, advice: TransitAdvice?, trying: Boolean) {
     if (!MadridTransit.covers(route.from.lat, route.from.lon) || !MadridTransit.covers(route.to.lat, route.to.lon)) return
     val ctx = LocalContext.current
     val c = ctx.container
@@ -72,6 +72,7 @@ fun TransitCompareCard(route: Route, advice: TransitAdvice?) {
                     Small(stringResource(R.string.trcmp_expired, netName(net), d))
                 }
                 if (check.missing.isNotEmpty()) Small(stringResource(R.string.trcmp_missing, check.missing.map { netName(it) }.joinToString(", ")))
+                if (advice.savedS != null) TryButton(route, trying, Mode.TRANSIT, track = check.track, label = check.legs.map { netName(it.net) + " " + it.line }.joinToString(" + "))
             }
         }
     }

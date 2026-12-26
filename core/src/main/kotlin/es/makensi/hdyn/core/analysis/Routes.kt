@@ -53,8 +53,10 @@ data class Comparison(
     val probability: Double,
     /** Judged on trips that left at similar times (otherwise on all of them). */
     val matched: Boolean = false,
+    /** Standard errors ([Stats.evidence]): grows with the trips, so a few lucky ones do not make a winner. */
+    val evidence: Double = 0.0,
 ) {
-    val consistent: Boolean get() = probability >= Routes.CONSISTENT_P && medianDeltaS >= Routes.MIN_DELTA_S
+    val consistent: Boolean get() = probability >= Routes.CONSISTENT_P && medianDeltaS >= Routes.MIN_DELTA_S && evidence >= Routes.SURE_Z
 }
 
 data class Route(
@@ -75,6 +77,11 @@ object Routes {
     const val MIN_TRIPS = 3
     const val CONSISTENT_P = 0.75
     const val MIN_DELTA_S = 60
+    /**
+     * Evidence needed to call one way faster. High because it is looked at again after every trip: with it, a
+     * year of trips without any real difference hardly ever yields a "finding" (`FalseFindingsTest`).
+     */
+    const val SURE_Z = 3.0
 
     fun timed(t: Trip): Boolean = !t.excluded && t.startUncertaintyS <= MAX_START_DOUBT_S
 
@@ -126,7 +133,7 @@ object Routes {
     const val MIN_MATCHED_PAIRS = 6
 
     /** The head-to-head of two variants: who wins how often, and by how much. */
-    data class HeadToHead(val probability: Double, val medianDeltaS: Int, val matched: Boolean)
+    data class HeadToHead(val probability: Double, val medianDeltaS: Int, val matched: Boolean, val evidence: Double)
 
     /**
      * P(a trip by [a] beats one by [b]) and the median of their differences, over pairs that
@@ -149,10 +156,14 @@ object Routes {
         }
         if (diffs.size >= MIN_MATCHED_PAIRS) {
             val p = diffs.sumOf { if (it > 0) 1.0 else if (it == 0) 0.5 else 0.0 } / diffs.size
-            return HeadToHead(p, Stats.quantile(diffs.sorted(), 0.5), matched = true)
+            // The proof compares like with like too: half-hour groups, weekdays and weekends apart.
+            fun groups(l: List<Trip>) = l.groupBy({ key(it).let { (m, weekend) -> m / 30 to weekend } }, { it.durationS })
+            val ga = groups(a); val gb = groups(b)
+            val z = Stats.evidence(ga.keys.intersect(gb.keys).map { ga.getValue(it) to gb.getValue(it) })
+            return HeadToHead(p, Stats.quantile(diffs.sorted(), 0.5), matched = true, evidence = z)
         }
         val da = a.map { it.durationS }; val db = b.map { it.durationS }
-        return HeadToHead(Stats.probabilityFaster(da, db), (Stats.of(db)?.medianS ?: 0) - (Stats.of(da)?.medianS ?: 0), matched = false)
+        return HeadToHead(Stats.probabilityFaster(da, db), (Stats.of(db)?.medianS ?: 0) - (Stats.of(da)?.medianS ?: 0), matched = false, evidence = Stats.evidence(da, db))
     }
 
     /** Every pair of well-measured variants, the winner first; clearest wins first. */
@@ -161,8 +172,8 @@ object Routes {
         val out = ArrayList<Comparison>()
         for (i in measured.indices) for (j in i + 1 until measured.size) {
             val h = headToHead(measured[i].timed, measured[j].timed, zone)
-            out += if (h.probability >= 0.5) Comparison(measured[i], measured[j], h.medianDeltaS, h.probability, h.matched)
-            else Comparison(measured[j], measured[i], -h.medianDeltaS, 1 - h.probability, h.matched)
+            out += if (h.probability >= 0.5) Comparison(measured[i], measured[j], h.medianDeltaS, h.probability, h.matched, h.evidence)
+            else Comparison(measured[j], measured[i], -h.medianDeltaS, 1 - h.probability, h.matched, -h.evidence)
         }
         return out.sortedWith(compareByDescending<Comparison> { it.consistent }.thenByDescending { it.medianDeltaS })
     }

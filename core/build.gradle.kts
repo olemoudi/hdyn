@@ -15,6 +15,10 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
-    maxHeapSize = "512m"
+    // One process (low-memory PC), its test classes side by side.
+    maxHeapSize = "1g"
     maxParallelForks = 1
+    systemProperty("junit.jupiter.execution.parallel.enabled", "true")
+    systemProperty("junit.jupiter.execution.parallel.mode.default", "same_thread")
+    systemProperty("junit.jupiter.execution.parallel.mode.classes.default", "concurrent")
 }

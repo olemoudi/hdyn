@@ -93,17 +93,34 @@ merged into trips and become stays.
 ## Analysis
 - Routes = trips between two known places; variants = mode family + path (Jaccard of ~250 m cells ≥ 0.45).
 - Head-to-head between variants on **trips that left within ±15 min on the same kind of day** (otherwise all
-  pairs): P(faster) and the median difference. "Consistent" = P ≥ 0.75 and ≥ 1 min. Matching matters: a
-  route used mostly at rush hour looks slower than it is.
+  pairs): P(faster) and the median difference. Matching matters: a route used mostly at rush hour looks slower
+  than it is.
+- **Evidence** (`Stats.evidence`): Mann-Whitney in standard errors, within half-hour groups. "Consistent" = P ≥ 0.75,
+  ≥ 1 min and evidence ≥ 3.0 (`Routes.SURE_Z`). What is *searched for* (the best departure split, a slow weekday)
+  needs 3.7, a trend 3.4: it is looked at again after every trip, so chance gets hundreds of goes. Until 0.1.11
+  there was no such test and pure noise "found" something in about 9 of 10 simulated years. `FalseFindingsTest` keeps it
+  honest: a year with no real difference yields advice in under 5 % of simulations (measured: under 2 %). **Touch a
+  threshold only with that test, which also checks that real differences are still found.**
 - Routes look at the last 2 years (`Routes.HORIZON_DAYS`) and only at trips that still have a track.
-- Insights: faster variant, best departure time split, slow weekday, trend (last 28 days vs the 84 before),
-  place guesses. Weekly summary: time moving by mode vs the 8-week average.
-- **Well done** (`Insight.positive`): when the advice is already followed it turns into congratulations —
-  `AlreadyBest` (≥ 70 % of the route's last 8 timed trips go by its consistently fastest way, replacing the
-  `FasterVariant` advice), `GoodTiming` (the same for the better departure time), and a trend that got faster.
-- "Did you notice?" notification: analysis is recomputed when the knowledge changes (a trip ended); the most
-  important insight not told yet goes out as one silent notification, at most one a day, never while the app
-  is open (`AppContainer.tellNewInsight`, `Settings.notifiedInsights`).
+- **Insights** (`Insight.where` says on which screen): Home has only what can be acted on: *advice* (faster variant,
+  better departure time, map, timetable), a trial's answer, and the home/work question. Trends and slow weekdays are
+  on their route; places to save, in Places. Advice carries what it is worth **a year** at the pace of the last three
+  months (`Yearly`), is sorted by it, and is dropped under 2 h a year, when already followed (≥ 70 % of the last 8
+  trips) or while something is being tried on that route.
+- **When to leave** (`Departures`): latest departure that arrives by the target on 9 trips out of 10. The target is the
+  usual arrival or the user's (`Settings.arriveBy`). The allowance is the ⌈0.9 (n+1)⌉-th of the usual way's durations,
+  of trips leaving within ±30 min when there are 9, so the promise holds for a *new* trip (`DeparturesTest`: 91 %);
+  with 5–8 trips it is the slowest so far, and says so. Home shows the next trip expected: one made on half of the same
+  weekdays lately, from where the phone is; from noon, tomorrow's first. Not trips home, unless a time was set. It
+  knows nothing of the day's traffic and says so. Computed only while Home is shown: no battery.
+- **Trials** (`Trials`, `Knowledge.trials`): "try it 5 times", from a map or timetable proposal or a way with few trips.
+  Tries are recognised by themselves (the line followed, or the variant), compared with the usual way after 5 (evidence
+  ≥ 2.3: one question, asked once) and closed; 90 days at most. A faster one then adds up what it saved. ≤ 50 kept.
+- **Cost of a route** (`Yearly.cost`): hours a year and hours waiting; Routes are listed by it.
+- Weekly summary: time moving by mode vs the 8-week average.
+- "Did you notice?" notification: the advice worth most not told yet, or a trial's answer, as one silent notification,
+  at most one a day, between 19 and 22 h (time to read it, and tomorrow to try it), never while the app is open; a tap
+  opens the route (`AppContainer.tellNewInsight`, called when the analysis changes and by the watchdog, awake anyway).
 
 ## Compared with the map (`core/roads`, `roads/RoadsRepo`)
 Opt-in (`Settings.compareWithMap`). Is there a better way the user has never tried?
@@ -180,6 +197,16 @@ phone on you count.
 - Map and timetable answers ≤ 40 routes each; streets and timetables deleted after each comparison.
 - Caches: transit stops ≤ 120 tiles (refetched after a year), map tiles ≤ 40 MB, diagnostic log 2×256 KB,
   battery ledger 14 days, notified insight ids ≤ 300.
+
+## Backup: size and what comes back
+- **Size**: `BackupGrowthTest` makes 8 trips a day of ~7 km for years with daily steps and 300 places: ~0.8 MB the first
+  year, ~0.3–0.6 MB each one after (tracks thin with age). GitHub holds three copies at most. The owner's real file was
+  10 KB after its first five days.
+- **Carried**: places, trips, names, trials, steps, settings (arrival times, dismissed and told findings). Not carried,
+  on purpose: token and passphrase, the trip in progress, and what is worked out again (map and timetable answers, stops).
+- **Uploaded** when any of that changed (until 0.1.11 only a change in trips or places counted, so settings and steps could be missed).
+- **Restore** (`KnowledgeOps.restore`): the backup, plus the trips and anchors this phone made after it, joined to the
+  backup's places. It is not cut short by leaving the screen, and one-time corrections run again for an old backup.
 
 ## Data
 `knowledge.hdyn` (gzipped JSON, defaults omitted) is everything learnt and the backup.

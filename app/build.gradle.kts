@@ -27,8 +27,8 @@ android {
         applicationId = "es.makensi.hdyn"
         minSdk = 29
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.1.11-alpha"
+        versionCode = 13
+        versionName = "0.1.12-alpha"
         resourceConfigurations += listOf("en", "es")
         val sha = git("rev-parse", "--short=10", "HEAD").ifEmpty { "unknown" }
         val dirty = if (git("status", "--porcelain").isNotEmpty()) "+dirty" else ""

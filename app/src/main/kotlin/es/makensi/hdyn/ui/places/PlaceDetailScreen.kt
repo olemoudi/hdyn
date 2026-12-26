@@ -73,7 +73,7 @@ fun PlaceDetailScreen(id: String, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
             HCard {
-                Text(stringResource(R.string.pd_this_week), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.pd_this_week), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(duration(stats?.thisWeekS ?: 0), style = MaterialTheme.typography.headlineSmall)
                 val avg = stats?.averageWeekS
                 Text(

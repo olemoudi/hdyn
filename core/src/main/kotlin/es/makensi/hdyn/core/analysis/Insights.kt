@@ -3,7 +3,12 @@ package es.makensi.hdyn.core.analysis
 import es.makensi.hdyn.core.model.Knowledge
 import es.makensi.hdyn.core.model.Place
 import es.makensi.hdyn.core.model.PlaceKind
+import es.makensi.hdyn.core.model.Trial
+import es.makensi.hdyn.core.model.TrialOutcome
+import es.makensi.hdyn.core.model.Trip
 import es.makensi.hdyn.core.places.Places
+import es.makensi.hdyn.core.roads.MapAdvice
+import es.makensi.hdyn.core.transit.TransitAdvice
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
@@ -11,58 +16,70 @@ import java.time.ZoneId
 /** "Hey, did you notice?" — one thing the data shows, phrased by the UI. [id] is stable, for dismissing. */
 sealed interface Insight {
     val id: String
-    /** Bigger first. Roughly seconds saved per trip, so different kinds compare. */
+    /** Where it is shown: Home is for what the user can act on. */
+    val where: Where
+    /** Bigger first; for advice, the seconds a year it is worth. */
     val weight: Int
-    /** Good news (a "well done"), not something to change. */
-    val positive: Boolean get() = false
+    /** Seconds a year following it would save; 0 when it is not that kind of thing. */
+    val yearS: Int get() = 0
 
-    data class FasterVariant(val route: Route, val c: Comparison) : Insight {
+    enum class Where { HOME, ROUTE, PLACES }
+
+    /** Something to do differently, worth [yearS] a year. */
+    sealed interface Advice : Insight {
+        val route: Route
+        override val where get() = Where.HOME
+        override val weight get() = yearS
+    }
+
+    data class FasterVariant(override val route: Route, val c: Comparison, override val yearS: Int) : Advice {
         override val id = "faster:${route.key}:${c.faster.key}:${c.slower.key}"
-        override val weight = c.medianDeltaS
     }
 
     /** Leaving before [splitMinute] (minutes of the day) takes [deltaS] less, or more if [earlierIsFaster] is false. */
     data class DepartureTime(
-        val route: Route,
+        override val route: Route,
         val variant: Variant,
         val splitMinute: Int,
         val earlierIsFaster: Boolean,
         val deltaS: Int,
-        val probability: Double,
         val nEarly: Int,
         val nLate: Int,
-    ) : Insight {
+        override val yearS: Int,
+    ) : Advice {
         override val id = "departure:${route.key}:${variant.key}:${splitMinute / 15}"
-        override val weight = deltaS
+    }
+
+    /** The map knows a way the user has not tried that should be quicker. */
+    data class MapRoute(val advice: MapAdvice, val p: MapAdvice.Proposal, override val yearS: Int) : Advice {
+        override val route get() = advice.route
+        override val id = "map:${advice.route.key}:${advice.own.key}:fast"
+    }
+
+    /** By the timetable, public transport the user has not tried should be clearly quicker, door to door. */
+    data class TransitRoute(val advice: TransitAdvice, val savedS: Int, override val yearS: Int) : Advice {
+        override val route get() = advice.route
+        override val id = "transit:${advice.route.key}:${advice.own.key}:${advice.check.legs.joinToString("+") { it.net.name + it.line }}"
+    }
+
+    /** A trial came to its answer ([Trials]). */
+    data class TrialResult(val route: Route, val trial: Trial) : Insight {
+        override val id = "trial:${trial.id}"
+        override val where = Where.HOME
+        override val weight = 100_000_000 // the user asked for it
     }
 
     data class SlowDay(val route: Route, val variant: Variant, val day: DayOfWeek, val deltaS: Int, val n: Int) : Insight {
         override val id = "slowday:${route.key}:${variant.key}:$day"
-        override val weight = deltaS / 2
+        override val where = Where.ROUTE
+        override val weight = deltaS
     }
 
     /** The same way, recently vs before: [deltaS] > 0 means it got slower. */
-    data class Trend(val route: Route, val variant: Variant, val deltaS: Int, val recentN: Int, val beforeN: Int, val probability: Double) : Insight {
+    data class Trend(val route: Route, val variant: Variant, val deltaS: Int, val recentN: Int, val beforeN: Int) : Insight {
         override val id = "trend:${route.key}:${variant.key}:${if (deltaS > 0) "up" else "down"}"
+        override val where = Where.ROUTE
         override val weight = kotlin.math.abs(deltaS)
-        override val positive get() = deltaS < 0
-    }
-
-    /**
-     * Well done: of the ways measured for [route], the one the user already takes lately ([c].faster) is
-     * consistently the quickest — by [c].medianDeltaS over the next best.
-     */
-    data class AlreadyBest(val route: Route, val c: Comparison, val recentShare: Double) : Insight {
-        override val id = "best:${route.key}:${c.faster.key}"
-        override val weight = c.medianDeltaS / 2
-        override val positive get() = true
-    }
-
-    /** Well done: there is a clearly better time to leave, and the user already leaves then. */
-    data class GoodTiming(val d: DepartureTime, val recentShare: Double) : Insight {
-        override val id = "goodtiming:${d.route.key}:${d.variant.key}:${d.splitMinute / 15}"
-        override val weight = d.deltaS / 2
-        override val positive get() = true
     }
 
     /**
@@ -71,30 +88,22 @@ sealed interface Insight {
      */
     data class SuggestPlace(val place: Place, val stats: PlaceStats, val byTime: Boolean, val near: Near?) : Insight {
         override val id = "suggest:${place.id}"
-        override val weight = 3_000
+        override val where = Where.PLACES
+        override val weight = 2
     }
 
     /** A spot visited often but briefly (stops inside trips), not a place yet. */
     data class SuggestSpot(val spot: Spot, val near: Near?) : Insight {
         override val id = "suggest:${spot.key}"
-        override val weight = 2_500
+        override val where = Where.PLACES
+        override val weight = 1
     }
 
-    /** The map knows a way the user has not tried that should be quicker, or clearly shorter. */
-    data class MapRoute(val advice: es.makensi.hdyn.core.roads.MapAdvice, val p: es.makensi.hdyn.core.roads.MapAdvice.Proposal) : Insight {
-        override val id = "map:${advice.route.key}:${advice.own.key}:${if (p.byDistance) "short" else "fast"}"
-        override val weight = maxOf(p.savedS, 60)
-    }
-
-    /** By the timetable, public transport the user has not tried should be clearly quicker, door to door. */
-    data class TransitRoute(val advice: es.makensi.hdyn.core.transit.TransitAdvice, val savedS: Int) : Insight {
-        override val id = "transit:${advice.route.key}:${advice.own.key}:${advice.check.legs.joinToString("+") { it.net.name + it.line }}"
-        override val weight = savedS
-    }
-
+    /** On Home: one tap that makes everything else better. Never notified. */
     data class PlaceGuess(val place: Place, val kind: PlaceKind) : Insight {
         override val id = "placeguess:${place.id}:$kind"
-        override val weight = 10_000 // asking costs one tap and makes everything else better
+        override val where = Where.HOME
+        override val weight = 200_000_000
     }
 }
 
@@ -107,8 +116,19 @@ object Insights {
             .map { Near(it, es.makensi.hdyn.core.geo.Geo.distanceM(it.lat, it.lon, lat, lon).toInt()) }
             .minByOrNull { it.distanceM }
 
-    const val MIN_SPLIT_SIDE = 3
-    const val DEPARTURE_MIN_TRIPS = 8
+    /** Advice worth less than this a year is not worth reading. */
+    const val MIN_YEAR_S = 2 * 3600
+
+    /**
+     * Evidence asked of a finding that was looked for among many (every departure time, every day of the week) and
+     * again after every trip; the more places searched, the more proof. Set by `FalseFindingsTest`.
+     */
+    const val SEARCHED_Z = 3.7
+    const val TREND_Z = 3.4
+
+    const val MIN_SPLIT_SIDE = 5
+    /** Departures this far from the usual one are another kind of trip: nobody leaves at noon to skip the rush. */
+    const val DEPARTURE_WINDOW_MIN = 90
 
     /** Recent = the last [RECENT_DAYS]; before = the [BEFORE_DAYS] ahead of it. */
     const val RECENT_DAYS = 28
@@ -124,83 +144,90 @@ object Insights {
     const val SUGGEST_TIME_VISITS = 3
     const val SUGGEST_VISITS = 6
 
-    fun of(k: Knowledge, routes: List<Route>, zone: ZoneId, dismissed: Set<String> = emptySet(), now: Long? = null,
-        map: List<es.makensi.hdyn.core.roads.MapAdvice> = emptyList(),
-        transit: List<es.makensi.hdyn.core.transit.TransitAdvice> = emptyList(),
+    fun of(k: Knowledge, routes: List<Route>, zone: ZoneId, dismissed: Set<String> = emptySet(),
+        now: Long = k.trips.maxOfOrNull { it.end } ?: 0L,
+        map: List<MapAdvice> = emptyList(),
+        transit: List<TransitAdvice> = emptyList(),
     ): List<Insight> {
         val out = ArrayList<Insight>()
-        for (a in map) a.best?.let { out += Insight.MapRoute(a, it) }
-        for (a in transit) a.savedS?.let { out += Insight.TransitRoute(a, it) }
+        val trying = k.trials.filter { it.endedAt == null }.map { "${it.from}>${it.to}" }.toSet()
+        fun year(savedS: Int, trips: List<Trip>) = (savedS * Yearly.trips(trips, now)).toInt()
+        // Shorter but no quicker is said on the route's screen, not here.
+        for (a in map) a.best?.takeIf { !it.byDistance }?.let { out += Insight.MapRoute(a, it, year(it.savedS, a.own.trips)) }
+        for (a in transit) a.savedS?.let { out += Insight.TransitRoute(a, it, year(it, a.own.trips)) }
+        for (r in routes) {
+            fastestWin(r, now)?.let { win ->
+                val share = recentShare(r.variants.flatMap { it.timed }) { it in win.faster.timed }
+                if (share == null || share < HABIT_SHARE) out += Insight.FasterVariant(r, win, year(win.medianDeltaS, win.slower.trips))
+            }
+            for (v in r.variants) {
+                departure(r, v, zone, now)?.let { d ->
+                    val share = recentShare(v.timed) { t -> (minuteOfDay(t.start, zone) < d.splitMinute) == d.earlierIsFaster }
+                    if (share == null || share < HABIT_SHARE) out += d
+                }
+                slowDay(r, v, zone)?.let(out::add)
+                trend(r, v, now)?.let(out::add)
+            }
+        }
+        // What is being tried needs no more advice; what saves little is not worth the reading.
+        out.removeAll { it is Insight.Advice && (it.yearS < MIN_YEAR_S || it.route.key in trying) }
+
+        for (t in k.trials) {
+            if (t.outcome == null || t.outcome == TrialOutcome.DROPPED) continue
+            routes.firstOrNull { it.from.id == t.from && it.to.id == t.to }?.let { out += Insight.TrialResult(it, t) }
+        }
         val guessed = HashSet<String>()
         for (p in k.places) {
             val kind = Places.guessKind(p, k.places) ?: continue
             out += Insight.PlaceGuess(p, kind)
             guessed += p.id
         }
-        if (now != null) {
-            val stats = PlaceTime.stats(k, zone, now)
-            for (p in k.places) {
-                if (p.anchor || p.ignored || p.id in guessed) continue
-                val st = stats[p.id] ?: continue
-                val byTime = st.last4WeeksS >= SUGGEST_TIME_S && st.visitsLast4Weeks >= SUGGEST_TIME_VISITS
-                if (byTime || st.visitsLast4Weeks >= SUGGEST_VISITS) out += Insight.SuggestPlace(p, st, byTime, nearestAnchor(k.places, p.lat, p.lon, p.id))
-            }
-            Spots.frequent(k, zone, now).forEach { out += Insight.SuggestSpot(it, nearestAnchor(k.places, it.lat, it.lon)) }
+        val stats = PlaceTime.stats(k, zone, now)
+        for (p in k.places) {
+            if (p.anchor || p.ignored || p.id in guessed) continue
+            val st = stats[p.id] ?: continue
+            val byTime = st.last4WeeksS >= SUGGEST_TIME_S && st.visitsLast4Weeks >= SUGGEST_TIME_VISITS
+            if (byTime || st.visitsLast4Weeks >= SUGGEST_VISITS) out += Insight.SuggestPlace(p, st, byTime, nearestAnchor(k.places, p.lat, p.lon, p.id))
         }
-        for (r in routes) {
-            // One card per route: the clearest win of its fastest way (the others are on the route screen) —
-            // or, when that way is already the habit, a well done instead of advice already followed.
-            fastestWin(r)?.let { win ->
-                val share = recentShare(r.variants.flatMap { it.timed }) { it in win.faster.timed }
-                out += if (share != null && share >= HABIT_SHARE) Insight.AlreadyBest(r, win, share) else Insight.FasterVariant(r, win)
-            }
-            for (v in r.variants) {
-                departure(r, v, zone)?.let { d ->
-                    val share = recentShare(v.timed) { t -> (minuteOfDay(t.start, zone) < d.splitMinute) == d.earlierIsFaster }
-                    out += if (share != null && share >= HABIT_SHARE) Insight.GoodTiming(d, share) else d
-                }
-                slowDay(r, v, zone)?.let(out::add)
-                if (now != null) trend(r, v, now)?.let(out::add)
-            }
-        }
+        Spots.frequent(k, zone, now).forEach { out += Insight.SuggestSpot(it, nearestAnchor(k.places, it.lat, it.lon)) }
         return out.filter { it.id !in dismissed }.sortedByDescending { it.weight }
     }
 
-    /** The route's fastest way: its widest consistent win, or null when nothing is clearly faster. */
-    fun fastestWin(r: Route): Comparison? =
-        r.comparisons.filter { it.consistent }.groupBy { it.faster.key }.values
-            .map { wins -> wins.maxBy { it.medianDeltaS } }
-            .maxByOrNull { it.medianDeltaS }
+    /** The win worth most a year: a consistent one at similar hours, over a way really used lately. */
+    fun fastestWin(r: Route, now: Long): Comparison? =
+        r.comparisons.filter { it.consistent && it.matched }.maxByOrNull { it.medianDeltaS * Yearly.trips(it.slower.trips, now) }
 
     /** Share of the latest timed trips that match [p]; null with too few trips to call it a habit. */
-    fun recentShare(trips: List<es.makensi.hdyn.core.model.Trip>, p: (es.makensi.hdyn.core.model.Trip) -> Boolean): Double? {
+    fun recentShare(trips: List<Trip>, p: (Trip) -> Boolean): Double? {
         val last = trips.sortedByDescending { it.start }.take(HABIT_TRIPS)
         if (last.size < HABIT_MIN) return null
         return last.count(p).toDouble() / last.size
     }
 
     /**
-     * Does leaving earlier pay? Tries every quarter-hour split of the variant's departures and
-     * keeps the one where the two sides differ most and consistently.
+     * Does leaving earlier (or later) pay? Tries every quarter-hour split of the weekday departures around the
+     * usual one and keeps the clearest; having searched, it asks for more proof ([SEARCHED_Z]).
      */
-    fun departure(r: Route, v: Variant, zone: ZoneId): Insight.DepartureTime? {
-        if (v.timed.size < DEPARTURE_MIN_TRIPS) return null
-        val pts = v.timed.map { minuteOfDay(it.start, zone) to it.durationS }.sortedBy { it.first }
+    fun departure(r: Route, v: Variant, zone: ZoneId, now: Long): Insight.DepartureTime? {
+        val weekday = v.timed.filter { Instant.ofEpochMilli(it.start).atZone(zone).dayOfWeek.value <= 5 }
+        if (weekday.size < 2 * MIN_SPLIT_SIDE) return null
+        val usual = weekday.map { minuteOfDay(it.start, zone) }.sorted()[weekday.size / 2]
+        val trips = weekday.filter { kotlin.math.abs(minuteOfDay(it.start, zone) - usual) <= DEPARTURE_WINDOW_MIN }
         var best: Insight.DepartureTime? = null
-        val candidates = pts.map { it.first / 15 * 15 }.distinct()
-        for (split in candidates) {
-            val early = pts.filter { it.first < split }.map { it.second }
-            val late = pts.filter { it.first >= split }.map { it.second }
-            if (early.size < MIN_SPLIT_SIDE || late.size < MIN_SPLIT_SIDE) continue
-            val mE = Stats.of(early)!!.medianS
-            val mL = Stats.of(late)!!.medianS
-            val earlierFaster = mE < mL
-            val delta = kotlin.math.abs(mL - mE)
-            val p = if (earlierFaster) Stats.probabilityFaster(early, late) else Stats.probabilityFaster(late, early)
-            if (p < Routes.CONSISTENT_P || delta < 2 * Routes.MIN_DELTA_S) continue
-            if (best == null || delta > best.deltaS) {
-                best = Insight.DepartureTime(r, v, split, earlierFaster, delta, p, early.size, late.size)
-            }
+        var bestZ = SEARCHED_Z
+        for (split in trips.map { minuteOfDay(it.start, zone) / 15 * 15 }.distinct()) {
+            val (before, after) = trips.partition { minuteOfDay(it.start, zone) < split }
+            if (before.size < MIN_SPLIT_SIDE || after.size < MIN_SPLIT_SIDE) continue
+            val early = before.map { it.durationS }
+            val late = after.map { it.durationS }
+            val delta = Stats.of(late)!!.medianS - Stats.of(early)!!.medianS
+            if (kotlin.math.abs(delta) < 2 * Routes.MIN_DELTA_S) continue
+            val earlier = delta > 0
+            val z = if (earlier) Stats.evidence(early, late) else Stats.evidence(late, early)
+            if (z < bestZ) continue
+            bestZ = z
+            val year = kotlin.math.abs(delta) * Yearly.trips(if (earlier) after else before, now)
+            best = Insight.DepartureTime(r, v, split, earlier, kotlin.math.abs(delta), early.size, late.size, year.toInt())
         }
         return best
     }
@@ -217,7 +244,7 @@ object Insights {
             val mOther = Stats.of(others)!!.medianS
             val delta = mDay - mOther
             if (delta < 3 * 60 || delta < mOther * 0.15) continue
-            if (Stats.probabilityFaster(others, trips.map { it.durationS }) < Routes.CONSISTENT_P) continue
+            if (Stats.evidence(others, trips.map { it.durationS }) < SEARCHED_Z) continue
             if (best == null || delta > best.deltaS) best = Insight.SlowDay(r, v, day, delta, trips.size)
         }
         return best
@@ -232,9 +259,9 @@ object Insights {
         if (recent.size < 4 || before.size < 6) return null
         val delta = Stats.of(recent)!!.medianS - Stats.of(before)!!.medianS
         if (kotlin.math.abs(delta) < 2 * Routes.MIN_DELTA_S) return null
-        val p = if (delta > 0) Stats.probabilityFaster(before, recent) else Stats.probabilityFaster(recent, before)
-        if (p < 0.7) return null
-        return Insight.Trend(r, v, delta, recent.size, before.size, p)
+        val z = if (delta > 0) Stats.evidence(before, recent) else Stats.evidence(recent, before)
+        if (z < TREND_Z) return null
+        return Insight.Trend(r, v, delta, recent.size, before.size)
     }
 
     fun minuteOfDay(t: Long, zone: ZoneId): Int = Instant.ofEpochMilli(t).atZone(zone).let { it.hour * 60 + it.minute }

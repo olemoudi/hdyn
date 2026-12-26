@@ -1,5 +1,10 @@
 package es.makensi.hdyn.ui.components
 
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.Icons
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,6 +64,10 @@ fun duration(seconds: Long): String {
 @Composable
 fun duration(seconds: Int) = duration(seconds.toLong())
 
+/** A year's worth: whole hours, or minutes under one. */
+@Composable
+fun hours(seconds: Long): String = if (seconds < 3600) duration(seconds) else stringResource(R.string.fmt_h, ((seconds + 1800) / 3600).toInt())
+
 /** Signed difference, "4 min". */
 @Composable
 fun deltaText(seconds: Int) = duration(kotlin.math.abs(seconds).toLong())
@@ -84,6 +93,15 @@ fun clockOfMinute(minute: Int, is24: Boolean): String =
 
 fun dayLabel(epochMs: Long): String =
     DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
+
+/** "vie, 25 dic": the day of a trip in a list that is all one route. */
+@Composable
+fun tripDay(epochMs: Long): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val date = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
+    val skeleton = if (date.year == java.time.LocalDate.now().year) "EEEdMMM" else "EEEdMMMyyyy"
+    return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(date)
+}
 
 fun shortDate(epochMs: Long): String =
     DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
@@ -132,10 +150,10 @@ fun HCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content:
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(top = Spacing.l, bottom = Spacing.s),
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.semantics { heading() }.padding(top = Spacing.l, bottom = Spacing.s),
     )
 }
 
@@ -175,6 +193,22 @@ fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boo
         }
         Spacer(Modifier.width(Spacing.m))
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** A row that opens a screen; [alert]: the subtitle says something needs the user. */
+@Composable
+fun NavRow(title: String, subtitle: String, alert: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = Spacing.touch).clickable(onClick = onClick).padding(vertical = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = if (alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(Spacing.m))
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
     }
 }
 

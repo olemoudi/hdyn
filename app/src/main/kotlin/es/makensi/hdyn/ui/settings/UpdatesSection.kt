@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
@@ -83,8 +82,7 @@ fun UpdatesSection(modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.update_title), style = MaterialTheme.typography.titleMedium)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             stringResource(R.string.update_installed, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
             style = MaterialTheme.typography.bodyMedium,
@@ -157,6 +155,20 @@ fun UpdatesSection(modifier: Modifier = Modifier) {
             dismissButton = { TextButton(onClick = { confirmAlpha = false }) { Text(stringResource(R.string.update_cancel)) } },
         )
     }
+}
+
+/** One line for the row that opens this screen, and whether something there needs the user. */
+@Composable
+internal fun updatesSummary(): Pair<String, Boolean> {
+    val ctx = LocalContext.current
+    val state by UpdateCenter.state.collectAsState()
+    var canInstall by remember { mutableStateOf(ctx.packageManager.canRequestPackageInstalls()) }
+    LifecycleResumeEffect(Unit) {
+        canInstall = ctx.packageManager.canRequestPackageInstalls()
+        onPauseOrDispose { }
+    }
+    if (!canInstall) return stringResource(R.string.update_permission_title) to true
+    return statusLine(state) to (state is UpdateUiState.NeedsToken || state is UpdateUiState.TokenRejected)
 }
 
 @Composable

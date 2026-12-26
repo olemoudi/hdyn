@@ -32,13 +32,36 @@ data class Stats(
          */
         fun probabilityFaster(a: List<Int>, b: List<Int>): Double {
             if (a.isEmpty() || b.isEmpty()) return 0.5
-            var wins = 0.0
-            for (x in a) for (y in b) wins += when {
-                x < y -> 1.0
-                x == y -> 0.5
-                else -> 0.0
+            val sorted = b.toIntArray().also { it.sort() }
+            /** How many of [b] are below [v]. */
+            fun below(v: Int): Int {
+                var lo = 0; var hi = sorted.size
+                while (lo < hi) { val mid = (lo + hi) / 2; if (sorted[mid] < v) lo = mid + 1 else hi = mid }
+                return lo
             }
-            return wins / (a.size * b.size)
+            var wins = 0.0
+            for (x in a) { val upTo = below(x + 1); wins += (sorted.size - upTo) + (upTo - below(x)) * 0.5 }
+            return wins / (a.size.toDouble() * b.size)
         }
+
+        /**
+         * How sure it is that trips from the first of each pair are quicker than those from the second, in standard
+         * errors (Mann-Whitney over groups, van Elteren's weights). Positive = the first is quicker. Unlike
+         * [probabilityFaster], it grows with the number of trips: three lucky ones prove nothing.
+         */
+        fun evidence(groups: List<Pair<List<Int>, List<Int>>>): Double {
+            var sum = 0.0
+            var variance = 0.0
+            for ((a, b) in groups) {
+                if (a.isEmpty() || b.isEmpty()) continue
+                val pairs = a.size.toDouble() * b.size
+                val w = 1.0 / (a.size + b.size + 1)
+                sum += w * pairs * (probabilityFaster(a, b) - 0.5)
+                variance += w * pairs / 12
+            }
+            return if (variance == 0.0) 0.0 else sum / kotlin.math.sqrt(variance)
+        }
+
+        fun evidence(a: List<Int>, b: List<Int>): Double = evidence(listOf(a to b))
     }
 }

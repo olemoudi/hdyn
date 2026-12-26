@@ -19,7 +19,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -119,8 +118,8 @@ private val Light = lightColorScheme(
 
 private val base = Typography()
 
-/** Numbers (durations, times) in a monospaced face so columns line up. */
-val Numeric = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+/** Numbers (durations, times): the text face with figures of one width, so columns line up. */
+val Numeric = TextStyle(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium)
 
 private val HdynType = base.copy(
     displaySmall = base.displaySmall.copy(fontWeight = FontWeight.SemiBold),

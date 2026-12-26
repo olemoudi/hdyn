@@ -58,7 +58,9 @@ class KnowledgeRepo(private val dir: File) {
     }
 
     /** Replaces everything (restore): the current file is kept as `knowledge.before-restore`. */
-    suspend fun replace(k: Knowledge) = mutex.withLock {
+    suspend fun replace(f: (Knowledge) -> Knowledge) = mutex.withLock {
+        loadLocked()
+        val k = withContext(Dispatchers.Default) { f(_flow.value) }
         withContext(Dispatchers.IO) {
             if (file.exists()) file.copyTo(File(dir, "knowledge.before-restore"), overwrite = true)
             writeDurably(file) { it.write(KnowledgeCodec.encode(k)) }

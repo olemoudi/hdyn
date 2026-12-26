@@ -37,6 +37,7 @@ import es.makensi.hdyn.ui.components.SwitchRow
 import es.makensi.hdyn.ui.components.shortDate
 import es.makensi.hdyn.ui.components.clock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -146,9 +147,8 @@ fun BackupSection() {
         SwitchRow(stringResource(R.string.backup_auto), stringResource(R.string.backup_auto_sub), s.autoBackup) { v -> scope.launch { c.settings.update { it.copy(autoBackup = v) } } }
         val last = if (s.lastBackupAt > 0) stringResource(R.string.backup_last, shortDate(s.lastBackupAt), clock(s.lastBackupAt)) else stringResource(R.string.backup_never)
         Text(last, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        s.lastBackupError?.let { e ->
-            val p = runCatching { BackupProblem.valueOf(e) }.getOrNull()
-            Text(p?.let { problemText[it] } ?: e, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        backupProblemText(s.lastBackupError)?.let { e ->
+            Text(e, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.Dp(8f))) {
             OutlinedButton(enabled = !busy && hasPass, onClick = {
@@ -226,10 +226,16 @@ fun BackupSection() {
             onConfirm = {
                 busy = true
                 scope.launch {
-                    val r = if (what == Ask.RESTORE_GITHUB) c.backup.restoreFromGitHub(pass, chosen)
-                    else es.makensi.hdyn.util.runCatchingCancellable { c.backup.restoreBytes(pendingFile!!, pass) }
+                    val file = pendingFile
+                    val snapshot = chosen
                     pendingFile = null
-                    if (r.isSuccess) c.tracker.reset()
+                    // In the app's scope: a restore once confirmed goes on although this screen is left.
+                    val r = c.scope.async {
+                        val done = if (what == Ask.RESTORE_GITHUB) c.backup.restoreFromGitHub(pass, snapshot)
+                        else es.makensi.hdyn.util.runCatchingCancellable { c.backup.restoreBytes(file!!, pass) }
+                        if (done.isSuccess) c.tracker.reset()
+                        done
+                    }.await()
                     message = r.fold({ restoredFmt.format(it.trips, it.places) }, { explain(it) })
                     busy = false
                 }
@@ -238,6 +244,11 @@ fun BackupSection() {
         )
     }
 }
+
+/** Why the last backup failed, in words; null when it did not. */
+@Composable
+internal fun backupProblemText(error: String?): String? =
+    error?.let { e -> runCatching { BackupProblem.valueOf(e) }.getOrNull()?.let { problemTexts()[it] } ?: e }
 
 @Composable
 private fun problemTexts(): Map<BackupProblem, String> = mapOf(

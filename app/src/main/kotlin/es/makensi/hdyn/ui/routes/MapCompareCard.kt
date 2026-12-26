@@ -59,7 +59,7 @@ import org.osmdroid.views.overlay.Polyline
 
 /** What the map says about this route: a way not tried yet, that the usual one is fine, or an offer to look. */
 @Composable
-fun MapCompareCard(route: Route, advice: MapAdvice?) {
+fun MapCompareCard(route: Route, advice: MapAdvice?, trying: Boolean) {
     // Nothing a road map can judge (public transport only).
     if (route.variants.none { it.mode == Mode.CAR || it.mode == Mode.BIKE || it.mode == Mode.WALK }) return
     val c = LocalContext.current.container
@@ -95,6 +95,7 @@ fun MapCompareCard(route: Route, advice: MapAdvice?) {
                     Key(own, variantName(advice.own)); Key(new, stringResource(R.string.mapcmp_key_new))
                 }
                 Note(stringResource(if (advice.own.mode == Mode.WALK) R.string.mapcmp_caveat_walk else R.string.mapcmp_caveat))
+                TryButton(route, trying, advice.own.mode, track = p.way.track)
             }
         }
     }

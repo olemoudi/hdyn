@@ -3,9 +3,13 @@ package es.makensi.hdyn.ui
 import android.content.Context
 import es.makensi.hdyn.R
 import es.makensi.hdyn.core.analysis.Insight
+import es.makensi.hdyn.core.analysis.Route
+import es.makensi.hdyn.core.analysis.Trials
 import es.makensi.hdyn.core.analysis.Variant
 import es.makensi.hdyn.core.model.Place
 import es.makensi.hdyn.core.model.PlaceKind
+import es.makensi.hdyn.core.model.Trial
+import es.makensi.hdyn.core.model.TrialOutcome
 import es.makensi.hdyn.tracking.TripNotifications
 import es.makensi.hdyn.ui.components.clockOfMinute
 import java.time.format.TextStyle
@@ -14,6 +18,18 @@ import java.util.Locale
 /** An insight's title and body, outside Compose too: the Home cards and the "did you notice?" notification share it. */
 object InsightText {
     fun of(ctx: Context, i: Insight): Pair<String, String> {
+        val (title, body) = parts(ctx, i)
+        return title to if (i.yearS > 0) body + " " + ctx.getString(R.string.ins_year, hours(ctx, i.yearS)) else body
+    }
+
+    /** What is being tried, as the user knows it. */
+    fun trialName(ctx: Context, t: Trial, r: Route): String =
+        t.variantKey?.let { key -> r.variants.firstOrNull { it.key == key } }?.let { variantName(ctx, it) }
+            ?: t.label.ifEmpty { ctx.getString(R.string.trial_other_way) }
+
+    private fun hours(ctx: Context, s: Int) = ctx.getString(R.string.fmt_h, (s + 1800) / 3600)
+
+    private fun parts(ctx: Context, i: Insight): Pair<String, String> {
         val is24 = android.text.format.DateFormat.is24HourFormat(ctx)
         return when (i) {
             is Insight.FasterVariant -> {
@@ -51,30 +67,11 @@ object InsightText {
                         ctx.getString(R.string.ins_trend_down_body, variantName(ctx, i.variant), delta(ctx, i.deltaS), i.recentN, i.beforeN)
                 }
             }
-            is Insight.AlreadyBest -> {
-                val route = ctx.getString(R.string.route_from_to, placeName(ctx, i.route.from), placeName(ctx, i.route.to))
-                ctx.getString(R.string.ins_best_title, route) to
-                    ctx.getString(R.string.ins_best_body, variantName(ctx, i.c.faster), delta(ctx, i.c.medianDeltaS), variantName(ctx, i.c.slower), (i.c.probability * 10).toInt().coerceIn(1, 10))
-            }
-            is Insight.GoodTiming -> {
-                val d = i.d
-                val route = ctx.getString(R.string.route_from_to, placeName(ctx, d.route.from), placeName(ctx, d.route.to))
-                val time = clockOfMinute(d.splitMinute, is24)
-                ctx.getString(R.string.ins_goodtime_title, route) to
-                    ctx.getString(
-                        if (d.earlierIsFaster) R.string.ins_goodtime_early_body else R.string.ins_goodtime_late_body,
-                        variantName(ctx, d.variant), time, delta(ctx, d.deltaS),
-                    )
-            }
             is Insight.MapRoute -> {
                 val r = i.advice.route
                 val route = ctx.getString(R.string.route_from_to, placeName(ctx, r.from), placeName(ctx, r.to))
-                val own = variantName(ctx, i.advice.own)
-                if (i.p.byDistance) {
-                    ctx.getString(R.string.ins_map_short_title) to ctx.getString(R.string.ins_map_short_body, route, distance(ctx, i.p.savedM), own)
-                } else {
-                    ctx.getString(R.string.ins_map_fast_title) to ctx.getString(R.string.ins_map_fast_body, route, delta(ctx, i.p.savedS), own)
-                }
+                ctx.getString(R.string.ins_map_fast_title) to
+                    ctx.getString(R.string.ins_map_fast_body, route, delta(ctx, i.p.savedS), variantName(ctx, i.advice.own))
             }
             is Insight.TransitRoute -> {
                 val r = i.advice.route
@@ -82,6 +79,15 @@ object InsightText {
                 ctx.getString(R.string.ins_transit_title) to ctx.getString(
                     R.string.ins_transit_body, route, i.advice.check.legs.joinToString(" + ") { it.line }, delta(ctx, i.savedS), variantName(ctx, i.advice.own),
                 )
+            }
+            is Insight.TrialResult -> {
+                val name = trialName(ctx, i.trial, i.route)
+                val title = when (i.trial.outcome) {
+                    TrialOutcome.FASTER -> ctx.getString(R.string.trial_faster, name, delta(ctx, i.trial.deltaS))
+                    TrialOutcome.SLOWER -> ctx.getString(R.string.trial_slower, name, delta(ctx, i.trial.deltaS))
+                    else -> ctx.getString(R.string.trial_same, name)
+                }
+                title to ctx.getString(R.string.trial_body, ctx.getString(R.string.route_from_to, placeName(ctx, i.route.from), placeName(ctx, i.route.to)), Trials.TARGET)
             }
             is Insight.SuggestPlace -> {
                 val name = placeName(ctx, i.place)

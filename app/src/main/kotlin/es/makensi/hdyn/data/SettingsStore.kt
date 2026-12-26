@@ -56,6 +56,8 @@ data class Settings(
     val power: PowerLevel = PowerLevel.MEDIUM,
     val dismissedInsights: Set<String> = emptySet(),
     val introDone: Boolean = false,
+    /** When the user wants to be there, by route key: minutes of the day. */
+    val arriveBy: Map<String, Int> = emptyMap(),
 ) {
     /** Minutes of GPS a day (unplugged) before the service falls back to Wi-Fi/cell positions. */
     val gpsBudgetMin: Int get() = power.gpsBudgetMin
@@ -63,7 +65,7 @@ data class Settings(
     /** What a backup carries: no device state, no backup bookkeeping. */
     fun forBackup() = copy(
         trackingPaused = false, lastBackupAt = 0, lastBackupHash = "", lastBackupError = null, introDone = false,
-        archiveHashes = emptyMap(), oldFormatCleaned = false, notifiedInsights = emptyList(), lastInsightNotifyDay = "",
+        archiveHashes = emptyMap(), oldFormatCleaned = false, lastInsightNotifyDay = "",
     )
 }
 

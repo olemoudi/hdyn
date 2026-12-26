@@ -11,16 +11,26 @@ import es.makensi.hdyn.ui.theme.HdynTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        // Auto: dark icons on the light scheme, light ones on the dark.
+        val bars = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) takeSharedPoint(intent)
+        if (savedInstanceState == null) { takeSharedPoint(intent); takeRoute(intent) }
         setContent { HdynTheme { HdynRoot() } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         takeSharedPoint(intent)
+        takeRoute(intent)
     }
+
+    /** A finding's notification: straight to its route. */
+    private fun takeRoute(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_ROUTE)?.let { container.openRoute.value = it }
+    }
+
+    companion object { const val EXTRA_ROUTE = "es.makensi.hdyn.route" }
 
     /** A point shared from a map app ("Share → HDYN") or a `geo:` link opened with HDYN. */
     private fun takeSharedPoint(intent: Intent?) {
