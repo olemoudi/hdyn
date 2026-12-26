@@ -1,13 +1,13 @@
 {
-  "versionCode": 12,
-  "versionName": "0.1.11-alpha",
-  "tag": "v0.1.11-alpha",
-  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.11-alpha/hdyn.apk",
-  "assetId": 946266192,
-  "size": 2215147,
-  "sha256": "83a874135916adadbb7203ddd78f340db496552842fc23f8208b297bf0d79efc",
+  "versionCode": 13,
+  "versionName": "0.1.12-alpha",
+  "tag": "v0.1.12-alpha",
+  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.12-alpha/hdyn.apk",
+  "assetId": 947921508,
+  "size": 2249987,
+  "sha256": "95b8e79e7fb6e2ce8dc7a8a462d3dc987457c1f8ad3167bfb1794b02b7012a7d",
   "notes": {
-    "es": "Al volver atrás sigues donde estabas, y editar un lugar ya no te saca de él. Textos más claros, un aviso de privacidad al día y gráficas más legibles.",
-    "en": "Going back returns you to where you were, and editing a place no longer takes you out of it. Clearer texts, an up-to-date privacy note and more readable charts."
+    "es": "Inicio te dice a qué hora salir para llegar a tiempo, según tus propios viajes. Los hallazgos ahora exigen pruebas de verdad y dicen cuántas horas al año ahorran. Puedes probar otra forma de ir 5 veces y HDYN te da el resultado. Cada ruta muestra lo que te cuesta al año. La copia guarda también los cambios de ajustes y pasos, y restaurarla conserva los trayectos posteriores. Copia y actualizaciones tienen pantalla propia en Ajustes.",
+    "en": "Home tells you when to leave to be there in time, from your own trips. Findings now need real proof and say how many hours a year they save. You can try another way 5 times and HDYN gives you the result. Each route shows what it costs you a year. The backup also picks up changes in settings and steps, and restoring it keeps later trips. Backup and updates have their own screens in Settings."
   }
 }
