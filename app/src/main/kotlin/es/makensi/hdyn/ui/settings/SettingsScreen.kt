@@ -54,6 +54,7 @@ import es.makensi.hdyn.ui.components.ConfirmDialog
 import es.makensi.hdyn.ui.components.HCard
 import es.makensi.hdyn.ui.components.InfoRow
 import es.makensi.hdyn.ui.components.SectionTitle
+import es.makensi.hdyn.ui.components.batteryPct
 import es.makensi.hdyn.ui.components.SwitchRow
 import es.makensi.hdyn.ui.home.SetupStep
 import es.makensi.hdyn.ui.home.setupDone
@@ -95,7 +96,7 @@ fun SettingsScreen(nav: Nav) {
                 ) {
                     RadioButton(selected = s.power == level, onClick = null)
                     Column(Modifier.padding(start = Spacing.s)) {
-                        Text(stringResource(R.string.power_line, stringResource(name), BatteryCost.fmt(BatteryCost.worstDayPct(level, capacity))), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.power_line, stringResource(name), batteryPct(BatteryCost.worstDayPct(level, capacity))), style = MaterialTheme.typography.bodyLarge)
                         Text(stringResource(what, level.gpsBudgetMin), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -232,15 +233,15 @@ private fun PermissionsCard() {
         if (sum.days == 0) {
             Text(stringResource(R.string.set_ledger_nodata), style = MaterialTheme.typography.bodyMedium)
         } else {
-            Text(stringResource(R.string.set_ledger_avg, BatteryCost.fmt(sum.avgPct)), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.set_ledger_avg, batteryPct(sum.avgPct)), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
             Text(pluralStringResource(R.plurals.set_ledger_days, sum.days, sum.days), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             sum.maxDay?.let { d ->
                 val day = d.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMM", java.util.Locale.getDefault()))
-                Text(stringResource(R.string.set_ledger_max, BatteryCost.fmt(sum.maxPct), day), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.set_ledger_max, batteryPct(sum.maxPct), day), style = MaterialTheme.typography.bodyMedium)
             }
-            Text(stringResource(R.string.set_ledger_today, BatteryCost.fmt(sum.todayPct), (today.gpsS / 60).toInt(), c.settings.value.gpsBudgetMin), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.set_ledger_today, batteryPct(sum.todayPct), (today.gpsS / 60).toInt(), c.settings.value.gpsBudgetMin), style = MaterialTheme.typography.bodyMedium)
             sum.phonePctPerDay?.let {
-                Text(stringResource(R.string.set_ledger_phone, BatteryCost.fmt(it), sum.observedH.toInt()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.set_ledger_phone, batteryPct(it), sum.observedH.toInt()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Text(stringResource(R.string.set_ledger_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

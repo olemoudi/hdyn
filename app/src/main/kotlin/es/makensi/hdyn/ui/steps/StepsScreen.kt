@@ -139,7 +139,7 @@ fun StepsScreen(onBack: () -> Unit) {
                         drawLine(line, Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
                     }
                 }
-                Text(stringResource(R.string.steps_axis30), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                Text(stringResource(R.string.steps_axis30), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             SectionTitle(stringResource(R.string.steps_totals))
@@ -201,7 +201,7 @@ fun StepsScreen(onBack: () -> Unit) {
                     s.months.forEach { m ->
                         Text(
                             m.month.month.getDisplayName(TextStyle.NARROW, locale), style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline, textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
                         )
                     }
                 }

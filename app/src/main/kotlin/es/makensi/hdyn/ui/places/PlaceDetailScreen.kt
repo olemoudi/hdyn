@@ -58,6 +58,9 @@ fun PlaceDetailScreen(id: String, onBack: () -> Unit) {
     val stats = remember(analysis.knowledge, now) { c.placeStats(now)[id] }
     val is24 = android.text.format.DateFormat.is24HourFormat(ctx)
 
+    val editor = remember { PlaceEditor() }
+    PlaceEditorDialogs(editor, analysis.knowledge.places.filter { !it.ignored }, onGone = onBack)
+
     Column(Modifier.fillMaxWidth()) {
         TopAppBar(
             title = { Text(place?.let { placeName(it) } ?: "") },
@@ -91,7 +94,7 @@ fun PlaceDetailScreen(id: String, onBack: () -> Unit) {
                             drawRoundRect(if (i == n - 1) bar else past, Offset(i * (w + gap), size.height - h), Size(w, h), CornerRadius(4.dp.toPx()))
                         }
                     }
-                    Text(stringResource(R.string.summary_week_axis), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                    Text(stringResource(R.string.summary_week_axis), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             HCard {
@@ -103,7 +106,7 @@ fun PlaceDetailScreen(id: String, onBack: () -> Unit) {
                 if (place.firstSeen > 0) InfoRow(stringResource(R.string.pd_first_seen), shortDate(place.firstSeen))
             }
             Text(stringResource(R.string.pd_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(onClick = { c.sharedPoints.editPlace(place.id) }) {
+            OutlinedButton(onClick = { editor.edit(place, isNew = false) }) {
                 Icon(Icons.Outlined.Edit, null, modifier = Modifier.padding(end = Spacing.s))
                 Text(stringResource(if (place.anchor) R.string.place_edit else R.string.place_make_anchor))
             }

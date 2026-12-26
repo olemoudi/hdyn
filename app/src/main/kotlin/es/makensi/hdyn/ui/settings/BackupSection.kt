@@ -141,7 +141,7 @@ fun BackupSection() {
                     message = (if (repoOk.isSuccess) validOk else explain(BackupException(c.backup.problemOf(repoOk.exceptionOrNull()!!)))) + "\n" + (if (upd) tokenOk else tokenBad)
                     busy = false
                 }
-            }) { Text(stringResource(R.string.validate)) }
+            }) { Text(stringResource(R.string.check_access)) }
         }
         SwitchRow(stringResource(R.string.backup_auto), stringResource(R.string.backup_auto_sub), s.autoBackup) { v -> scope.launch { c.settings.update { it.copy(autoBackup = v) } } }
         val last = if (s.lastBackupAt > 0) stringResource(R.string.backup_last, shortDate(s.lastBackupAt), clock(s.lastBackupAt)) else stringResource(R.string.backup_never)
@@ -266,7 +266,7 @@ private fun PassphraseDialog(prefill: String, onDismiss: () -> Unit, onOk: (Stri
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             )
         },
-        confirmButton = { TextButton(enabled = pass.isNotEmpty(), onClick = { onOk(pass) }) { Text(stringResource(R.string.ok)) } },
+        confirmButton = { TextButton(enabled = pass.isNotEmpty(), onClick = { onOk(pass) }) { Text(stringResource(R.string.continue_action)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

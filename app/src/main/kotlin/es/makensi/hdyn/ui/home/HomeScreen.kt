@@ -63,6 +63,7 @@ import es.makensi.hdyn.ui.InsightText
 import es.makensi.hdyn.ui.components.EmptyState
 import es.makensi.hdyn.ui.components.HCard
 import es.makensi.hdyn.ui.components.SectionTitle
+import es.makensi.hdyn.ui.components.batteryPct
 import es.makensi.hdyn.ui.components.TripRow
 import es.makensi.hdyn.ui.components.clock
 import es.makensi.hdyn.ui.components.clockOfMinute
@@ -106,9 +107,10 @@ fun HomeScreen(nav: Nav) {
             items(analysis.insights.take(6), key = { it.id }) { InsightCard(it, nav) }
         }
         analysis.summary?.let { s -> if (s.thisWeek.trips > 0 || s.averageMovingS != null) item { SummaryCard(s) } }
-        item { SectionTitle(stringResource(R.string.recent_trips)) }
+        if (analysis.ready) item { SectionTitle(stringResource(R.string.recent_trips)) }
         if (recent.isEmpty()) {
-            item {
+            // Empty is an answer: not said before the trips have been read.
+            if (analysis.ready) item {
                 EmptyState(Icons.Outlined.DirectionsWalk, stringResource(R.string.empty_trips_title), stringResource(R.string.empty_trips_body))
             }
         } else {
@@ -170,7 +172,7 @@ private fun StatusCard() {
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
         Text(
-            stringResource(R.string.status_battery, BatteryCost.fmt(BatteryCost.estimatePct(today, c.ledger.capacityMah())), gpsMin, budget),
+            stringResource(R.string.status_battery, batteryPct(BatteryCost.estimatePct(today, c.ledger.capacityMah())), gpsMin, budget),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -238,7 +240,7 @@ private fun InsightCard(i: Insight, nav: Nav) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 OutlinedButton(onClick = {
                     c.edit("place guess confirmed") { saveAnchor(i.place.copy(kind = i.kind, name = name)); dismissInsight(i.id) }
-                }) { Text(stringResource(R.string.guess_yes, name)) }
+                }) { Text(stringResource(R.string.guess_yes, stringResource(if (i.kind == PlaceKind.HOME) R.string.kind_home_lower else R.string.kind_work_lower))) }
                 TextButton(onClick = { scope.launch { c.dismissInsight(i.id) } }) { Text(stringResource(R.string.guess_no)) }
             }
         }
@@ -315,6 +317,6 @@ private fun SummaryCard(s: Summary) {
                 )
             }
         }
-        Text(stringResource(R.string.summary_week_axis), style = Numeric.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize), color = MaterialTheme.colorScheme.outline)
+        Text(stringResource(R.string.summary_week_axis), style = Numeric.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -178,8 +178,11 @@ private fun VariantCard(v: Variant, axisMin: Int, axisMax: Int, onRename: () -> 
         } else {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(duration(s.medianS), style = Numeric.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize))
-                Text(
-                    stringResource(R.string.variant_range, duration(s.p25S), duration(s.p75S)),
+                // One trip, or all alike: "30 min–30 min" says nothing.
+                val from = duration(s.p25S)
+                val to = duration(s.p75S)
+                if (from != to) Text(
+                    stringResource(R.string.variant_range, from, to),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 3.dp),
                 )
@@ -200,7 +203,7 @@ private fun VariantCard(v: Variant, axisMin: Int, axisMax: Int, onRename: () -> 
             if (v.timed.size < v.trips.size) {
                 Text(
                     pluralStringResource(R.plurals.variant_untimed, v.trips.size - v.timed.size, v.trips.size - v.timed.size),
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

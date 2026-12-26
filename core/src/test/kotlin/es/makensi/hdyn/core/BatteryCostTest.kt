@@ -66,4 +66,11 @@ class BatteryCostTest {
         assertNull(DrainSampler.between(Sample(0, 800, false), Sample(4 * h, 700, false)), "gap may hide a charge")
         assertNull(DrainSampler.between(null, Sample(h, 780, false)))
     }
+
+    @Test
+    fun percentagesFollowTheLocaleOfTheScreenAndLogsKeepThePoint() {
+        assertEquals("0,7", BatteryCost.fmt(0.7, java.util.Locale.forLanguageTag("es-ES")))
+        assertEquals("0.7", BatteryCost.fmt(0.7))
+        assertEquals("12", BatteryCost.fmt(12.3, java.util.Locale.forLanguageTag("es-ES")))
+    }
 }

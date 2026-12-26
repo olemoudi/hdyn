@@ -242,10 +242,10 @@ class AppContainer(val app: Application) {
     }
     suspend fun dismissInsight(id: String) = settings.update { it.copy(dismissedInsights = it.dismissedInsights + id) }
 
-    /** Settings → backup "Validate": the repository exists, is private and the token can write to it. */
+    /** Settings → backup "Check access": the repository exists, is private and the token can write to it. */
     suspend fun validateBackupRepo(repo: String): Result<Unit> = backupRemote.validate(repo)
 
-    /** Settings → token "Validate": the token can read the app's own releases (updates). */
+    /** Settings → token "Check access": the token can read the app's own releases (updates). */
     suspend fun validateUpdatesToken(token: String): Boolean =
         es.makensi.hdyn.update.PrivateRepoSource(Http.client, token = { token }).validate(token)
 

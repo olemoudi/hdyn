@@ -78,10 +78,37 @@ private fun kindIcon(p: Place): ImageVector = when {
 }
 
 /** Edit target: an existing place or a new anchor at a position. */
-private data class Editing(val place: Place, val isNew: Boolean)
+internal data class Editing(val place: Place, val isNew: Boolean)
 
 /** The map is open for [draft]; [backToDialog]: it was opened from the place dialog, so cancelling returns there. */
-private data class Picking(val draft: Place, val isNew: Boolean, val backToDialog: Boolean)
+internal data class Picking(val draft: Place, val isNew: Boolean, val backToDialog: Boolean)
+
+/** The place dialog and its map, one at a time, over whichever screen asked: the list or a place's own. */
+internal class PlaceEditor {
+    var editing by mutableStateOf<Editing?>(null)
+    var picking by mutableStateOf<Picking?>(null)
+    fun edit(place: Place, isNew: Boolean) { picking = null; editing = Editing(place, isNew) }
+}
+
+/** [onGone]: the place was removed or marked as not a place. */
+@Composable
+internal fun PlaceEditorDialogs(editor: PlaceEditor, places: List<Place>, onGone: () -> Unit = {}) {
+    editor.editing?.let { e ->
+        PlaceDialog(e.place, e.isNew, onDismiss = { editor.editing = null }, onGone = { editor.editing = null; onGone() }, onOpenMap = { draft ->
+            editor.editing = null
+            editor.picking = Picking(draft, e.isNew, backToDialog = true)
+        })
+    }
+    editor.picking?.let { pk ->
+        val isSet = !(pk.draft.lat == 0.0 && pk.draft.lon == 0.0)
+        PlacePicker(
+            initial = if (isSet) PickedPoint(pk.draft.lat, pk.draft.lon, pk.draft.radiusM) else null,
+            others = places.filter { it.id != pk.draft.id }.map { MapPlace(it.lat, it.lon, it.radiusM, it.anchor) },
+            onPicked = { pt -> editor.edit(pk.draft.copy(lat = pt.lat, lon = pt.lon, radiusM = pt.radiusM), pk.isNew) },
+            onDismiss = { if (pk.backToDialog) editor.edit(pk.draft, pk.isNew) else editor.picking = null },
+        )
+    }
+}
 
 @Composable
 fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
@@ -94,11 +121,10 @@ fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
     val frequent = places.filter { !it.anchor && Places.isKnown(it) }.sortedByDescending { it.visits }
     val occasional = places.filter { !it.anchor && !Places.isKnown(it) }.sortedByDescending { it.lastSeen }
     var showOccasional by rememberSaveable { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<Editing?>(null) }
+    val editor = remember { PlaceEditor() }
     var locating by remember { mutableStateOf(false) }
     var locateFailed by remember { mutableStateOf(false) }
     var addMenu by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf<Picking?>(null) }
     var pasting by remember { mutableStateOf(false) }
     val shared by c.sharedPoints.flow.collectAsState()
 
@@ -106,17 +132,15 @@ fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
         Place(id = c.newPlaceId(), lat = lat, lon = lon, radiusM = radiusM, anchor = true, name = name)
 
     // A point shared from another app (or pasted, or a suggested spot): straight into a new anchor's dialog.
-    // A place to edit (a suggestion's "save it", the place screen's "edit"): its dialog.
+    // A place to edit (a suggestion's "save it"): its dialog.
     LaunchedEffect(shared) {
         when (val p = shared) {
             is SharedPoint.Found -> {
-                picking = null
-                editing = Editing(newAnchor(p.lat, p.lon, name = p.label), isNew = true)
+                editor.edit(newAnchor(p.lat, p.lon, name = p.label), isNew = true)
                 c.sharedPoints.consume()
             }
             is SharedPoint.EditPlace -> {
-                picking = null
-                analysis.knowledge.places.firstOrNull { it.id == p.id }?.let { editing = Editing(it, isNew = false) }
+                analysis.knowledge.places.firstOrNull { it.id == p.id }?.let { editor.edit(it, isNew = false) }
                 c.sharedPoints.consume()
             }
             else -> Unit
@@ -135,10 +159,10 @@ fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
             val week = es.makensi.hdyn.core.analysis.PlaceTime.thisWeek(stats).mapNotNull { (id, s) -> places.firstOrNull { it.id == id }?.let { it to s } }
             if (week.isNotEmpty()) item { WeekCard(week) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(it)) } }
             item { SectionTitle(stringResource(R.string.places_anchors)) }
-            if (anchors.isEmpty()) item { Text(stringResource(R.string.places_no_anchors), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (analysis.ready && anchors.isEmpty()) item { Text(stringResource(R.string.places_no_anchors), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(anchors, key = { it.id }) { p -> PlaceRow(p, places, stats[p.id]?.thisWeekS) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(p.id)) } }
             item { SectionTitle(stringResource(R.string.places_learnt)) }
-            if (frequent.isEmpty()) {
+            if (analysis.ready && frequent.isEmpty()) {
                 item { EmptyState(Icons.Outlined.Place, stringResource(R.string.places_empty_title), stringResource(R.string.places_empty_body)) }
             }
             items(frequent, key = { it.id }) { p -> PlaceRow(p, places, stats[p.id]?.thisWeekS) { nav.open(es.makensi.hdyn.ui.Detail.PlaceD(p.id)) } }
@@ -170,14 +194,14 @@ fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
                         scope.launch {
                             val loc = currentLocation(ctx)
                             locating = false
-                            if (loc == null) locateFailed = true else editing = Editing(newAnchor(loc.first, loc.second), isNew = true)
+                            if (loc == null) locateFailed = true else editor.edit(newAnchor(loc.first, loc.second), isNew = true)
                         }
                     },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.places_add_map)) },
                     leadingIcon = { Icon(Icons.Outlined.Map, null) },
-                    onClick = { addMenu = false; picking = Picking(newAnchor(0.0, 0.0), isNew = true, backToDialog = false) },
+                    onClick = { addMenu = false; editor.picking = Picking(newAnchor(0.0, 0.0), isNew = true, backToDialog = false) },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.places_add_paste)) },
@@ -192,27 +216,7 @@ fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
             }
         }
     }
-    editing?.let { e ->
-        PlaceDialog(e.place, e.isNew, onDismiss = { editing = null }, onOpenMap = { draft ->
-            editing = null
-            picking = Picking(draft, e.isNew, backToDialog = true)
-        })
-    }
-    picking?.let { pk ->
-        val isSet = !(pk.draft.lat == 0.0 && pk.draft.lon == 0.0)
-        PlacePicker(
-            initial = if (isSet) PickedPoint(pk.draft.lat, pk.draft.lon, pk.draft.radiusM) else null,
-            others = places.filter { it.id != pk.draft.id }.map { MapPlace(it.lat, it.lon, it.radiusM, it.anchor) },
-            onPicked = { pt ->
-                picking = null
-                editing = Editing(pk.draft.copy(lat = pt.lat, lon = pt.lon, radiusM = pt.radiusM), pk.isNew)
-            },
-            onDismiss = {
-                picking = null
-                if (pk.backToDialog) editing = Editing(pk.draft, pk.isNew)
-            },
-        )
-    }
+    PlaceEditorDialogs(editor, places)
     if (pasting) PasteDialog(onDismiss = { pasting = false }, onSubmit = { text -> pasting = false; c.sharedPoints.accept(text, "paste") })
     when (val sp = shared) {
         SharedPoint.Resolving -> AlertDialog(
@@ -225,7 +229,7 @@ fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
         is SharedPoint.Failed -> AlertDialog(
             onDismissRequest = { c.sharedPoints.consume() },
             text = { Text(stringResource(if (sp.unreachable) R.string.shared_unreachable else R.string.shared_failed)) },
-            confirmButton = { TextButton(onClick = { c.sharedPoints.consume() }) { Text(stringResource(R.string.ok)) } },
+            confirmButton = { TextButton(onClick = { c.sharedPoints.consume() }) { Text(stringResource(R.string.close)) } },
         )
         else -> Unit
     }
@@ -233,7 +237,7 @@ fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
         AlertDialog(
             onDismissRequest = { locateFailed = false },
             text = { Text(stringResource(R.string.places_locate_failed)) },
-            confirmButton = { TextButton(onClick = { locateFailed = false }) { Text(stringResource(R.string.ok)) } },
+            confirmButton = { TextButton(onClick = { locateFailed = false }) { Text(stringResource(R.string.close)) } },
         )
     }
 }
@@ -296,23 +300,32 @@ private fun habit(p: Place): String? {
     val byPart = IntArray(4)
     for (d in days) for (hr in 0 until 24) byPart[hr / 6] += h[d * 24 + hr]
     val part = byPart.indices.maxBy { byPart[it] }
-    val daysText = stringResource(
-        when (days) { 0..4 -> R.string.habit_weekdays; 5..6 -> R.string.habit_weekends; else -> R.string.habit_any_day },
-    )
     val partText = stringResource(
         when (part) { 0 -> R.string.habit_night; 1 -> R.string.habit_morning; 2 -> R.string.habit_afternoon; else -> R.string.habit_evening },
     )
-    return stringResource(R.string.habit_line, daysText, partText)
+    return when (days) {
+        0..4 -> stringResource(R.string.habit_line, stringResource(R.string.habit_weekdays), partText)
+        5..6 -> stringResource(R.string.habit_line, stringResource(R.string.habit_weekends), partText)
+        else -> stringResource(R.string.habit_line_any_day, partText)
+    }
 }
 
 @Composable
-private fun PlaceDialog(p: Place, isNew: Boolean, onDismiss: () -> Unit, onOpenMap: (Place) -> Unit) {
+private fun PlaceDialog(p: Place, isNew: Boolean, onDismiss: () -> Unit, onGone: () -> Unit, onOpenMap: (Place) -> Unit) {
     val c = LocalContext.current.container
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(p.name ?: "") }
     var kind by remember { mutableStateOf(p.kind) }
     var radius by remember { mutableFloatStateOf(p.radiusM.toFloat().coerceIn(80f, 400f)) }
     var confirmRemove by remember { mutableStateOf(false) }
+    // Asked in the same dialog, in place of the form (which keeps what was typed), never in a second one over it.
+    if (confirmRemove) {
+        ConfirmDialog(
+            stringResource(R.string.place_remove), stringResource(R.string.place_remove_body), stringResource(R.string.place_remove),
+            onConfirm = { c.edit("place removed") { removePlace(p.id) }; onGone() }, onDismiss = { confirmRemove = false },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (isNew) R.string.place_new else if (p.anchor) R.string.place_edit else R.string.place_learnt_title)) },
@@ -335,7 +348,7 @@ private fun PlaceDialog(p: Place, isNew: Boolean, onDismiss: () -> Unit, onOpenM
                 }
                 if (!isNew) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                        if (!p.anchor) OutlinedButton(onClick = { c.edit("place ignored") { updatePlace(p.copy(ignored = true)) }; onDismiss() }) { Text(stringResource(R.string.place_ignore)) }
+                        if (!p.anchor) OutlinedButton(onClick = { c.edit("place ignored") { updatePlace(p.copy(ignored = true)) }; onGone() }) { Text(stringResource(R.string.place_ignore)) }
                         OutlinedButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.place_remove)) }
                     }
                 }
@@ -350,12 +363,6 @@ private fun PlaceDialog(p: Place, isNew: Boolean, onDismiss: () -> Unit, onOpenM
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
-    if (confirmRemove) {
-        ConfirmDialog(
-            stringResource(R.string.place_remove), stringResource(R.string.place_remove_body), stringResource(R.string.place_remove),
-            onConfirm = { c.edit("place removed") { removePlace(p.id) }; onDismiss() }, onDismiss = { confirmRemove = false },
-        )
-    }
 }
 
 /** A link or coordinates typed or pasted by hand; the same reader as "Share → HDYN". */

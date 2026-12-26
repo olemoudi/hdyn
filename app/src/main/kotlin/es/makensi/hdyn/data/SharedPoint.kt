@@ -14,7 +14,7 @@ sealed interface SharedPoint {
     data class Found(val lat: Double, val lon: Double, val label: String?) : SharedPoint
     /** [unreachable]: a short link could not be followed (offline), rather than led nowhere. */
     data class Failed(val unreachable: Boolean) : SharedPoint
-    /** Open an existing place's dialog (a suggestion's "save it", the place screen's "edit"). */
+    /** Open an existing place's dialog (a suggestion's "save it"). */
     data class EditPlace(val id: String) : SharedPoint
 }
 

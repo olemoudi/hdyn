@@ -95,8 +95,8 @@ object BatteryCost {
         )
     }
 
-    /** "0.8" / "12": one decimal below 10 %, none above. */
-    fun fmt(pct: Double): String = if (pct < 10) "%.1f".format(java.util.Locale.ROOT, pct) else pct.roundToInt().toString()
+    /** "0.8" / "12": one decimal below 10 %, none above. Screens pass the user's [locale]; logs keep the point. */
+    fun fmt(pct: Double, locale: java.util.Locale = java.util.Locale.ROOT): String = if (pct < 10) "%.1f".format(locale, pct) else pct.roundToInt().toString()
 }
 
 /**

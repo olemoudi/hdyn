@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -48,11 +49,14 @@ enum class Tab { HOME, TRIPS, PLACES, SETTINGS }
 
 /** Detail screens over the tabs; a plain stack, popped by back. */
 sealed interface Detail {
-    data class TripD(val id: String) : Detail
-    data class RouteD(val from: String, val to: String) : Detail
-    data object Diagnostics : Detail
-    data class PlaceD(val id: String) : Detail
-    data object Steps : Detail
+    /** Names the screen's saved state (scroll, sub-tab, filters) while it is in the stack. */
+    val key: String
+
+    data class TripD(val id: String) : Detail { override val key get() = "trip:$id" }
+    data class RouteD(val from: String, val to: String) : Detail { override val key get() = "route:$from>$to" }
+    data object Diagnostics : Detail { override val key get() = "diagnostics" }
+    data class PlaceD(val id: String) : Detail { override val key get() = "place:$id" }
+    data object Steps : Detail { override val key get() = "steps" }
 }
 
 class Nav {
@@ -70,6 +74,12 @@ fun HdynRoot() {
     LaunchedEffect(shared) { if (shared != null) { nav.stack.clear(); tab = Tab.PLACES } }
     BackHandler(enabled = nav.stack.isNotEmpty()) { nav.back() }
     BackHandler(enabled = nav.stack.isEmpty() && tab != Tab.HOME) { tab = Tab.HOME }
+
+    // Each screen keeps its scroll and sub-tab while another one covers it; a closed detail forgets them.
+    val saved = rememberSaveableStateHolder()
+    var open by remember { mutableStateOf(emptySet<String>()) }
+    val stackKeys = nav.stack.map { it.key }.toSet()
+    LaunchedEffect(stackKeys) { (open - stackKeys).forEach(saved::removeState); open = stackKeys }
 
     val top = nav.stack.lastOrNull()
     Scaffold(
@@ -93,7 +103,7 @@ fun HdynRoot() {
                 transitionSpec = { fadeIn(Motion.standard()) togetherWith fadeOut(Motion.standard()) },
                 label = "screen",
             ) { target ->
-                when (target) {
+                saved.SaveableStateProvider(if (target is Detail) target.key else "tab:$target") { when (target) {
                     Tab.HOME -> HomeScreen(nav)
                     Tab.TRIPS -> TripsScreen(nav)
                     Tab.PLACES -> PlacesScreen(nav)
@@ -103,7 +113,7 @@ fun HdynRoot() {
                     Detail.Steps -> es.makensi.hdyn.ui.steps.StepsScreen(onBack = nav::back)
                     is Detail.PlaceD -> es.makensi.hdyn.ui.places.PlaceDetailScreen(target.id, onBack = nav::back)
                     Detail.Diagnostics -> es.makensi.hdyn.ui.settings.DiagnosticsRoute(onBack = nav::back)
-                }
+                } }
             }
         }
     }

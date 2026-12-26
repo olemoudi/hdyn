@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import es.makensi.hdyn.R
+import es.makensi.hdyn.core.battery.BatteryCost
 import es.makensi.hdyn.core.model.Mode
 import es.makensi.hdyn.core.model.Place
 import es.makensi.hdyn.core.model.PlaceKind
@@ -65,6 +66,9 @@ fun deltaText(seconds: Int) = duration(kotlin.math.abs(seconds).toLong())
 @Composable
 fun distance(m: Int): String =
     if (m < 1000) stringResource(R.string.fmt_m, m) else stringResource(R.string.fmt_km, m / 1000.0)
+
+/** An estimated share of the battery, in the user's decimals: "0,7". */
+fun batteryPct(pct: Double): String = BatteryCost.fmt(pct, java.util.Locale.getDefault())
 
 /** Hour of the day in the device's 12/24-hour preference. */
 @Composable

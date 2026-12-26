@@ -174,7 +174,7 @@ phone on you count.
   old and one ~1–5 weeks old (`hdyn-<slot>-<date>.hdyn`; the previous daily is promoted to weekly when the
   weekly is 7 days old, the weekly to monthly when the monthly is 30). Upload under a temporary name first,
   then rename/delete, so a failure never leaves no backup. An empty repository gets a README (a release needs
-  a commit to tag). "Validate" makes the release: GitHub's `permissions.push` is the user's right, not the token's, so a
+  a commit to tag). "Check access" makes the release: GitHub's `permissions.push` is the user's right, not the token's, so a
   read-only token looked fine and then failed with 403 every night. Restore lets the user pick one. The old format (0.1.0–0.1.2: a file in the repo, plus
   `BackupSplit` yearly archives) is still restorable and is deleted after the first release-asset backup.
 - Map and timetable answers ≤ 40 routes each; streets and timetables deleted after each comparison.

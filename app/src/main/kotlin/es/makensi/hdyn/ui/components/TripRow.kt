@@ -52,6 +52,6 @@ fun TripRow(t: Trip, places: Map<String, Place>, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(duration(t.durationS), style = Numeric, color = if (t.excluded) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface)
+        Text(duration(t.durationS), style = Numeric, color = if (t.excluded) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
     }
 }

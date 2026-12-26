@@ -70,7 +70,7 @@ fun TripsScreen(nav: Nav) {
         if (tab == 0) {
             LazyColumn(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 item { Spacer(Modifier.height(Spacing.s)) }
-                if (analysis.routes.isEmpty()) {
+                if (analysis.ready && analysis.routes.isEmpty()) {
                     item { EmptyState(Icons.Outlined.Route, stringResource(R.string.empty_routes_title), stringResource(R.string.empty_routes_body)) }
                 }
                 items(analysis.routes, key = { it.key }) { r -> RouteCard(r) { nav.open(Detail.RouteD(r.from.id, r.to.id)) } }
@@ -82,7 +82,7 @@ fun TripsScreen(nav: Nav) {
                     .groupBy { Instant.ofEpochMilli(it.start).atZone(ZoneId.systemDefault()).toLocalDate() }
             }
             LazyColumn(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
-                if (byDay.isEmpty()) {
+                if (analysis.ready && byDay.isEmpty()) {
                     item { EmptyState(Icons.Outlined.Route, stringResource(R.string.empty_trips_title), stringResource(R.string.empty_trips_body)) }
                 }
                 byDay.forEach { (_, trips) ->

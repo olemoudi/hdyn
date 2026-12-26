@@ -9,11 +9,12 @@
     <string name="cancel">Cancelar</string>
     <string name="delete">Borrar</string>
     <string name="dismiss">Descartar</string>
-    <string name="ok">Aceptar</string>
+    <string name="close">Cerrar</string>
+    <string name="continue_action">Continuar</string>
     <string name="save">Guardar</string>
     <string name="saved">Guardado</string>
     <string name="fix">Arreglar</string>
-    <string name="validate">Validar</string>
+    <string name="check_access">Comprobar acceso</string>
     <string name="state_done">Hecho</string>
     <string name="state_pending">Pendiente</string>
     <string name="fmt_min">%1$d min</string>
@@ -39,7 +40,7 @@
     <string name="status_waiting">Esperando la primera posición</string>
     <string name="status_waiting_sub">Llegará con tu próximo movimiento.</string>
     <string name="status_battery">Hoy: ~%1$s %% de batería · GPS %2$d de %3$d min</string>
-    <string name="guess_yes">Sí, es %1$s</string>
+    <string name="guess_yes">Sí, es mi %1$s</string>
     <string name="guess_no">No</string>
     <string name="ins_best_title">Enhorabuena: %1$s ya la tienes optimizada</string>
     <string name="ins_best_body">Últimamente vas por %1$s, la forma más rápida que ha medido HDYN: %2$s más rápida que %3$s, %4$d de cada 10 veces.</string>
@@ -234,9 +235,9 @@
     <string name="set_map_switch">Mapas (lugares y trayectos)</string>
     <string name="set_map_sub">Descarga de OpenStreetMap las imágenes de las zonas que miras: donde eliges un lugar, y la zona de un trayecto cuando lo abres en el mapa. Nunca tu posición en directo. Al desactivarlo se borran las imágenes guardadas.</string>
     <string name="habit_line">sobre todo %1$s, %2$s</string>
+    <string name="habit_line_any_day">casi siempre %1$s</string>
     <string name="habit_weekdays">entre semana</string>
     <string name="habit_weekends">los fines de semana</string>
-    <string name="habit_any_day">cualquier día</string>
     <string name="habit_night">de noche</string>
     <string name="habit_morning">por la mañana</string>
     <string name="habit_afternoon">por la tarde</string>
@@ -282,7 +283,7 @@
     <string name="set_ledger_nodata">Aún no hay datos: vuelve mañana.</string>
     <string name="set_ledger_help">Estimado a partir de los minutos de GPS y de posiciones por Wi-Fi/red que usó HDYN, porque Android no deja que una app mida su propio consumo. El tiempo en el cargador no cuenta.</string>
     <string name="mapcmp_title">Comparar con el mapa</string>
-    <string name="mapcmp_turn_on">Comparar</string>
+    <string name="mapcmp_turn_on">Activar comparación</string>
     <string name="mapcmp_offer">HDYN puede buscar en el mapa una forma más rápida o más corta, calculándola en tu móvil.</string>
     <string name="mapcmp_consent">Las calles de alrededor de tus rutas habituales se descargan de OpenStreetMap en cuadrículas fijas (~5 km, o ~25 km en viajes largos). Sus servidores ven qué cuadrículas, nunca tus lugares, rutas ni trayectos: el cálculo se hace en este móvil.\n\nSolo mientras carga y con Wi-Fi, como mucho una vez al día. Después las calles se borran; solo queda el resultado (unos pocos KB).</string>
     <string name="mapcmp_waiting">Se consultará la próxima vez que el móvil cargue con Wi-Fi (hacen falta 3 viajes medidos a pie, en bici o en coche).</string>
@@ -314,7 +315,7 @@
     <string name="set_demo_replace">Sustituir</string>
     <string name="set_about">Acerca de</string>
     <string name="set_version">Versión</string>
-    <string name="set_privacy">Privacidad ante todo: todo lo que aprende HDYN se queda en este móvil. Solo tres cosas usan la red: la copia, cifrada en el móvil antes de ir a tu propio repositorio de GitHub; la búsqueda de actualizaciones en el repositorio privado de la app; y, si lo permites, las cuadrículas de paradas de transporte.</string>
+    <string name="set_privacy">Todo lo que aprende HDYN se queda en este móvil. Usa la red para buscar actualizaciones en GitHub y, solo si los activas, para: la copia, cifrada aquí antes de ir a tu propio repositorio de GitHub; las paradas y los horarios de transporte; y las imágenes y calles de OpenStreetMap, cuyos servidores ven qué zonas o cuadrículas se piden. La búsqueda de direcciones envía lo que escribes al buscador del móvil (Google), y los enlaces cortos de mapas que compartes se abren para leer sus coordenadas. Tu posición en directo no se envía nunca, y tus trayectos solo salen cifrados en la copia.</string>
     <string name="backup_intro">Todo lo que HDYN ha aprendido, cifrado en este móvil con tu contraseña y guardado en un repositorio privado tuyo de GitHub: la copia de hoy, una de hace una semana y otra de hace un mes, nada más, así el repositorio no crece. GitHub solo ve datos cifrados.</string>
     <string name="backup_pick_title">¿Qué copia restaurar?</string>
     <string name="backup_pick_item">%1$s · %2$s</string>
@@ -347,7 +348,7 @@
     <string name="ins_transit_title">¿Más rápido en transporte público?</string>
     <string name="ins_transit_body">%1$s: según los horarios, con %2$s tardarías unos %3$s menos que con %4$s.</string>
     <string name="bp_token_rejected">GitHub no acepta el token: ha caducado o se ha revocado. Crea otro y guárdalo aquí.</string>
-    <string name="bp_token_read_only">El token no puede escribir en el repositorio de la copia. En GitHub, edita el token: incluye ese repositorio y pon Contents en «Read and write». Después pulsa Validar.</string>
+    <string name="bp_token_read_only">El token no puede escribir en el repositorio de la copia. En GitHub, edita el token: incluye ese repositorio y pon Contents en «Read and write». Después pulsa Comprobar acceso.</string>
     <string name="bp_repo_not_seen">El token no ve ese repositorio: revisa el nombre y que el token lo incluya.</string>
     <string name="token_label">Token de GitHub</string>
     <string name="token_stored">Token de GitHub (guardado; escribe para cambiarlo)</string>

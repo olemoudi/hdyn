@@ -9,11 +9,12 @@
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
     <string name="dismiss">Dismiss</string>
-    <string name="ok">OK</string>
+    <string name="close">Close</string>
+    <string name="continue_action">Continue</string>
     <string name="save">Save</string>
     <string name="saved">Saved</string>
     <string name="fix">Fix</string>
-    <string name="validate">Validate</string>
+    <string name="check_access">Check access</string>
     <string name="state_done">Done</string>
     <string name="state_pending">Pending</string>
     <string name="fmt_min">%1$d min</string>
@@ -39,7 +40,7 @@
     <string name="status_waiting">Waiting for the first position</string>
     <string name="status_waiting_sub">It will come with your next movement.</string>
     <string name="status_battery">Today: ~%1$s%% of battery · GPS %2$d of %3$d min</string>
-    <string name="guess_yes">Yes, it is %1$s</string>
+    <string name="guess_yes">Yes, it is my %1$s</string>
     <string name="guess_no">No</string>
     <string name="ins_best_title">Well done: %1$s is already optimised</string>
     <string name="ins_best_body">Lately you go by %1$s, the quickest way HDYN has measured: %2$s faster than %3$s, %4$d times out of 10.</string>
@@ -234,9 +235,9 @@
     <string name="set_map_switch">Maps (places and trips)</string>
     <string name="set_map_sub">Downloads OpenStreetMap images of the areas you look at: where you choose a place, and a trip\'s area when you open it on the map. Never your live position. Turning it off deletes the cached images.</string>
     <string name="habit_line">mostly %1$s, %2$s</string>
+    <string name="habit_line_any_day">mostly %1$s</string>
     <string name="habit_weekdays">weekdays</string>
     <string name="habit_weekends">weekends</string>
-    <string name="habit_any_day">any day</string>
     <string name="habit_night">at night</string>
     <string name="habit_morning">in the morning</string>
     <string name="habit_afternoon">in the afternoon</string>
@@ -282,7 +283,7 @@
     <string name="set_ledger_nodata">No data yet: come back tomorrow.</string>
     <string name="set_ledger_help">Estimated from the minutes of GPS and Wi-Fi/cell positions HDYN used, since Android does not let an app measure its own drain. Time on the charger is not counted.</string>
     <string name="mapcmp_title">Compare with the map</string>
-    <string name="mapcmp_turn_on">Compare</string>
+    <string name="mapcmp_turn_on">Turn on comparison</string>
     <string name="mapcmp_offer">HDYN can look for a faster or shorter way on the map, working it out on your phone.</string>
     <string name="mapcmp_consent">The streets around your usual routes are downloaded from OpenStreetMap in fixed grid squares (~5 km, or ~25 km for long drives). Its servers see which squares, never your places, routes or trips: the ways are worked out on this phone.\n\nOnly while charging and on Wi-Fi, at most once a day. The streets are deleted afterwards; only the result stays (a few KB).</string>
     <string name="mapcmp_waiting">It will be looked up the next time the phone charges on Wi-Fi (it needs 3 timed trips on foot, by bike or by car).</string>
@@ -314,7 +315,7 @@
     <string name="set_demo_replace">Replace</string>
     <string name="set_about">About</string>
     <string name="set_version">Version</string>
-    <string name="set_privacy">Privacy first: everything HDYN learns stays on this phone. Only three things ever use the network: the backup, encrypted on the phone before going to your own GitHub repository; update checks against the app\'s private repository; and, if you allow it, transport stop tiles.</string>
+    <string name="set_privacy">Everything HDYN learns stays on this phone. It uses the network to look for updates on GitHub and, only if you turn them on, for: the backup, encrypted here before going to your own GitHub repository; transport stops and timetables; and OpenStreetMap map images and streets, whose servers see which areas or grid squares are asked for. Address search sends what you type to the phone\'s geocoder (Google), and shared short map links are opened to read their coordinates. Your live position is never sent, and your trips only leave encrypted, in the backup.</string>
     <string name="backup_intro">Everything HDYN learnt, encrypted on this phone with your passphrase and kept in a private GitHub repository of yours: today\'s copy, one about a week old and one about a month old, nothing more, so the repository does not grow. GitHub only ever sees ciphertext.</string>
     <string name="backup_pick_title">Which backup?</string>
     <string name="backup_pick_item">%1$s · %2$s</string>
@@ -347,7 +348,7 @@
     <string name="ins_transit_title">Quicker by public transport?</string>
     <string name="ins_transit_body">%1$s: by the timetable, with %2$s you would take about %3$s less than %4$s.</string>
     <string name="bp_token_rejected">GitHub does not accept the token: it has expired or was revoked. Create another and save it here.</string>
-    <string name="bp_token_read_only">The token cannot write to the backup repository. On GitHub, edit the token: include that repository and set Contents to “Read and write”. Then tap Validate.</string>
+    <string name="bp_token_read_only">The token cannot write to the backup repository. On GitHub, edit the token: include that repository and set Contents to “Read and write”. Then tap Check access.</string>
     <string name="bp_repo_not_seen">The token does not see that repository: check its name and that the token includes it.</string>
     <string name="token_label">GitHub token</string>
     <string name="token_stored">GitHub token (saved; type to replace)</string>
