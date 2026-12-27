@@ -1,13 +1,13 @@
 {
-  "versionCode": 17,
-  "versionName": "0.1.16-alpha",
-  "tag": "v0.1.16-alpha",
-  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.16-alpha/hdyn.apk",
-  "assetId": 953149239,
-  "size": 2408106,
-  "sha256": "e3d7b1d4df8c665a19aefea4caa74da04bd1e806452c32bb0d7ad1755e8228b5",
+  "versionCode": 18,
+  "versionName": "0.1.17-alpha",
+  "tag": "v0.1.17-alpha",
+  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.17-alpha/hdyn.apk",
+  "assetId": 953443734,
+  "size": 2424854,
+  "sha256": "92f1147a32495387d44f50620f3cde3cd4d74511ad26f81c3dc13e71c439fcdc",
   "notes": {
-    "es": "En el mapa de un lugar, ese lugar destaca sobre los demás: punto más grande y su nombre en color.",
-    "en": "On a place's map, that place stands out from the rest: a bigger dot and its name in colour."
+    "es": "Dos lugares a menos de 80 m se consideran el mismo y se unen solos, con sus visitas, horas y viajes. Si el otro también es tuyo, HDYN te lo dice antes de guardar. Casa y trabajo nunca se unen.",
+    "en": "Two places less than 80 m apart count as the same one and are joined on their own, with their visits, hours and trips. If the other is also yours, HDYN tells you before saving. Home and work are never joined."
   }
 }
