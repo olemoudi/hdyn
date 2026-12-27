@@ -1,13 +1,13 @@
 {
-  "versionCode": 15,
-  "versionName": "0.1.14-alpha",
-  "tag": "v0.1.14-alpha",
-  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.14-alpha/hdyn.apk",
-  "assetId": 952642844,
-  "size": 2379579,
-  "sha256": "7fcc50a1a790caa96f206278fe851e23a9fb7807565d5832b0579da2dc554645",
+  "versionCode": 16,
+  "versionName": "0.1.15-alpha",
+  "tag": "v0.1.15-alpha",
+  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.15-alpha/hdyn.apk",
+  "assetId": 952998196,
+  "size": 2408010,
+  "sha256": "87df2f4b0b0008878e2f2b4e25c90925a3620c8136bc5e5ee7a078ee0ec92a0b",
   "notes": {
-    "es": "Nueva pestaña Actividad: pasos con objetivo diario, distancia a pie, carreras, bici y tiempo activo por semana, mes y año, con mapa y récords. Las carreras se reconocen solas, con el ritmo de cada kilómetro. Los mapas ocupan media pantalla y se abren completos con un toque; al tocar un lugar o una línea ves qué es. Atrás vuelve a cada pantalla como estaba, también el mapa. Los textos y botones caben en pantallas estrechas y con letra grande. Ajustes está ahora en la rueda de Inicio.",
-    "en": "New Activity tab: steps with a daily goal, distance on foot, runs, cycling and active time by week, month and year, with a map and records. Runs are recognised on their own, with the pace of each kilometre. Maps take half the screen and open full screen with a tap; touch a place or a line to see what it is. Back returns to each screen as it was, the map included. Texts and buttons fit narrow screens and large text. Settings is now behind the gear on Home."
+    "es": "Los viajes ya no se pierden si Android cierra la app o el móvil se llena justo al llegar, ni si el reloj cambia. Las actualizaciones esperan a que termine el viaje. Ajustes tiene Almacenamiento: cuánto ocupan la app, lo aprendido, los mapas y las copias, y qué puedes borrar. El fichero de aprendizaje y las copias ocupan entre un 20 y un 30 % menos. Una copia casi vacía ya no sustituye a las buenas. Puedes deshacer una restauración y leer aquí las novedades de cada versión. Inicio avisa si algo impide registrar o copiar.",
+    "en": "Trips are no longer lost if Android closes the app or the phone fills up just as you arrive, nor if the clock changes. Updates wait for the trip to end. Settings has Storage: what the app, what it has learnt, maps and backups take, and what you can delete. The learning file and the backups are 20 to 30 % smaller. An almost empty backup no longer replaces the good ones. You can undo a restore and read each version's notes here. Home tells you if something stops recording or backups."
   }
 }
