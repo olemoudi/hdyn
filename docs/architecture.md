@@ -58,6 +58,12 @@ on the way or changes with < 300 m on foot, and the other signs count 1 with 3 n
 Sitting in the car before leaving is no wait for a bus (nobody walked to it), and walking pace next to a ride is the
 ride unless the phone said "walking" (`CarTripTest`, from a real log). The user's corrections are logged with the legs. Gaps must be ≥ 10 % of the ride.
 OSM stop tiles are asked for only where the phone halts, not all along a motorway.
+**Runs**: what the phone called running, or a pace ≥ 2.3 m/s held on foot, for ≥ 5 min; not next to a ride (it may be the
+ride, crawling). Up to 3 min of walking between two runs is part of the run. A run's numbers (`Trip.run`: length, time,
+kilometre splits, fastest 1/5/10 km, half, marathon) are measured on the raw fixes when the trip ends (`activity/Runs`),
+because the kept track is simplified by shape and no longer knows the pace. The departure is dated by a guess, so the way
+to the first fix is timed at the pace of the first minutes; blind for > 5 min, or named a run by the user, it has only
+length and time and enters no fastest-time record (`ActiveTest`).
 A user correction teaches the same-way trips (`KnowledgeOps.setUserMode`, `learnMode`).
 
 ## Places
@@ -104,8 +110,9 @@ answers it from the trips kept, off the main thread, storing nothing.
 - Seasons are whole months (December–February is winter), turned round south of the equator.
 - Views saved with a name live in `Settings.views` (≤ 30) and so in the backup: `TripView` serial names are frozen.
 - **Map**: one line per way (its latest track, wider with more trips) or every trip, ≤ 150 lines, framed on the lines that
-  hold 9 of 10 trips. A tap opens the place, route or trip. In a page, one finger scrolls and two move the map
-  (`TwoFingerFrame`); full screen is free. Same opt-in as the other maps; without it, the same shapes drawn plain.
+  hold 9 of 10 trips. In a page the map is half the screen high: one finger scrolls the page, two move the map
+  (`TwoFingerFrame`) and a tap opens it full screen, where one finger moves it and a tap on a place or line says what it is
+  and offers its screen (tapping again takes the next line underneath). Same opt-in as the other maps; without it, the same shapes drawn plain.
 - Mode colours are told apart with colour-blind vision too (checked in pairs, light and dark): on a map colour is all a line has.
 
 ## Analysis
@@ -195,6 +202,19 @@ the first reading is a baseline. Steps per day are kept 10 years (a few bytes a 
 (`BackupPayload.steps`) and feed `StepStats`: today, last 30 days, totals per week/month/year/all, averages
 (7/30/365/all), by weekday, weekdays vs weekends, 12 months, best day/week/month. Only steps taken with the
 phone on you count.
+
+## Activity (`core/activity`, `ui/activity`)
+What the body did, from what is already kept (no new sensing, no battery cost): today against the step goal, a week, month
+or year by steps, metres on foot, running, cycling or active time, the runs, a map and the records (`Active`).
+- Metres on foot = the runs as measured + the larger of (other steps × stride, from the height in Settings) and the walking
+  legs of trips: neither sees everything, and adding them would count twice.
+- A period under way is compared with the same days of the one before, and only if there is data for all of that one.
+- No calories, heart rate or floors: the phone cannot measure them, and an invented number is worse than none.
+
+## Screens and "back" (`ui/HdynRoot`, `ui/Kept`)
+`Nav` is a stack of details over a history of tabs, saved across process death. Each entry has its own saved state (scroll,
+filters, choices) and its own `KeptScreens` map in memory: the last answer of each slow calculation (`loaded`; without it a
+list would come back empty and lose its scroll) and each map's camera (`MapState`). Both are dropped when it is closed.
 
 ## Long-term: bounded for years
 - **Tracks thin with age** (`store/Retention`, daily from the watchdog at rest): ~12 m for 60 days, 40 m

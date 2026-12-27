@@ -104,6 +104,7 @@ object TripNotifications {
     fun modeLabel(m: Mode): Int = when (m) {
         Mode.WALK -> R.string.mode_walk
         Mode.BIKE -> R.string.mode_bike
+        Mode.RUN -> R.string.mode_run
         Mode.CAR, Mode.VEHICLE -> R.string.mode_car
         Mode.TRANSIT -> R.string.mode_transit
         Mode.WAIT -> R.string.mode_wait

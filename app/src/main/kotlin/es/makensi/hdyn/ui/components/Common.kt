@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -76,6 +77,15 @@ fun deltaText(seconds: Int) = duration(kotlin.math.abs(seconds).toLong())
 fun distance(m: Int): String =
     if (m < 1000) stringResource(R.string.fmt_m, m) else stringResource(R.string.fmt_km, m / 1000.0)
 
+/** Minutes and seconds, as runners read them: "5:42", "1:02:10". */
+fun minSec(seconds: Int): String =
+    if (seconds < 3600) "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
+    else "%d:%02d:%02d".format(java.util.Locale.ROOT, seconds / 3600, seconds / 60 % 60, seconds % 60)
+
+/** "5:42 min/km". */
+@Composable
+fun pace(secondsPerKm: Int): String = stringResource(R.string.fmt_pace, minSec(secondsPerKm))
+
 /** An estimated share of the battery, in the user's decimals: "0,7". */
 fun batteryPct(pct: Double): String = BatteryCost.fmt(pct, java.util.Locale.getDefault())
 
@@ -111,6 +121,7 @@ fun modeName(m: Mode): String = stringResource(
     when (m) {
         Mode.WALK -> R.string.mode_walk
         Mode.BIKE -> R.string.mode_bike
+        Mode.RUN -> R.string.mode_run
         Mode.CAR, Mode.VEHICLE -> R.string.mode_car
         Mode.TRANSIT -> R.string.mode_transit
         Mode.WAIT -> R.string.mode_wait
@@ -148,6 +159,21 @@ fun HCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content:
         Card(modifier = modifier.fillMaxWidth(), shape = shape, colors = colors) {
             Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s), content = content)
         }
+    }
+}
+
+/** The title in a detail screen's bar: "from → to" with long names takes two smaller lines. */
+@Composable
+fun BarTitle(text: String) {
+    Text(text, style = if (text.length > 24) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+/** The title of a tab, the same height on all of them, with room for its actions. */
+@Composable
+fun ScreenTitle(text: String, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(top = Spacing.m).heightIn(min = Spacing.touch), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).semantics { heading() })
+        actions()
     }
 }
 

@@ -1,5 +1,6 @@
 package es.makensi.hdyn.ui.trip
 
+import es.makensi.hdyn.ui.components.BarTitle
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.Canvas
@@ -90,7 +91,8 @@ fun TripDetailScreen(id: String, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxWidth()) {
         TopAppBar(
-            title = { Text(if (trip != null) tripTitle(trip, places) else "") },
+                    modifier = Modifier.padding(horizontal = Spacing.xs),
+            title = { BarTitle(if (trip != null) tripTitle(trip, places) else "") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },
             actions = { if (trip != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.trip_delete)) } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -139,6 +141,7 @@ fun TripDetailScreen(id: String, onBack: () -> Unit) {
                     }
                 }
             }
+            es.makensi.hdyn.core.activity.Runs.of(trip)?.let { r -> item { es.makensi.hdyn.ui.activity.RunCard(r) } }
             item { SectionTitle(stringResource(R.string.trip_legs)) }
             item { HCard { trip.legs.forEach { LegRow(it) } } }
             if (trip.reasons.isNotEmpty()) {
@@ -154,7 +157,7 @@ fun TripDetailScreen(id: String, onBack: () -> Unit) {
                 HCard {
                     Text(stringResource(R.string.trip_correct_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                        listOf(Mode.WALK, Mode.BIKE, Mode.CAR, Mode.TRANSIT).forEach { m ->
+                        listOf(Mode.WALK, Mode.RUN, Mode.BIKE, Mode.CAR, Mode.TRANSIT).forEach { m ->
                             FilterChip(
                                 selected = trip.effectiveMode == m,
                                 onClick = { scope.launch { c.setTripMode(trip.id, if (trip.modeByUser == m) null else m) } },
@@ -200,6 +203,8 @@ private fun reasonText(r: Reason, t: Trip): String {
     return when (r) {
         Reason.WALK_SPEED -> stringResource(R.string.reason_walk_speed)
         Reason.BIKE_SPEED -> stringResource(R.string.reason_bike_speed)
+        Reason.RUN_SPEED -> stringResource(R.string.reason_run_speed)
+        Reason.ACTIVITY_RUN -> stringResource(R.string.reason_activity_run)
         Reason.ACTIVITY_VEHICLE -> stringResource(R.string.reason_activity_vehicle)
         Reason.ACTIVITY_BIKE -> stringResource(R.string.reason_activity_bike)
         Reason.WAITED_BEFORE_VEHICLE -> stringResource(R.string.reason_waited, duration(waitBefore))

@@ -1,5 +1,6 @@
 package es.makensi.hdyn.core.detect
 
+import es.makensi.hdyn.core.activity.Runs
 import es.makensi.hdyn.core.geo.Geo
 import es.makensi.hdyn.core.geo.Simplify
 import es.makensi.hdyn.core.geo.TrackCodec
@@ -46,12 +47,23 @@ object TripBuilder {
     /** On such a trip, walking less than this between two rides is a break by the same vehicle. */
     const val FAR_TRANSFER_M = 300
 
-    private enum class Label { STILL, WALK, BIKE, VEHICLE }
+    /** A run lasts this long; less is a dash for the bus. */
+    const val MIN_RUN_S = 300
+    /** Slower than this, "running" was walking briskly (8:45 min/km). */
+    const val RUN_MIN_MPS = 1.9
+    /** This pace held for [MIN_RUN_S] on foot is a run even if the phone only said "walking" (7:15 min/km). */
+    const val RUN_SURE_MPS = 2.3
+    const val RUN_MAX_MPS = 6.5
+    /** Walking this long between two runs is catching one's breath. */
+    const val RUN_BREAK_S = 180
+
+    private enum class Label { STILL, WALK, RUN, BIKE, VEHICLE }
 
     private class Interval(val fromT: Long, val toT: Long, val label: Label, val distM: Double, val gap: Boolean, val midLat: Double, val midLon: Double)
 
     private class Segment(var label: Label, var fromT: Long, var toT: Long, val intervals: MutableList<Interval>) {
         val durS get() = ((toT - fromT) / 1000).toInt()
+        val mps get() = intervals.sumOf { it.distM } / durS.coerceAtLeast(1)
     }
 
     /** Above this, the departure's doubt is worth narrowing from the track ([refineStart]). */
@@ -110,10 +122,12 @@ object TripBuilder {
         val intervals = intervalsOf(pts, activities)
         var segments = smooth(segmentsOf(intervals), start, end)
         if (crawlsAreRides(segments, activities)) segments = smooth(merge(segments.toMutableList()), start, end)
+        segments = findRuns(segments.toMutableList(), activities)
         val legs = ArrayList<Leg>()
         for (s in segments) {
             val mode = when (s.label) {
                 Label.WALK -> Mode.WALK
+                Label.RUN -> Mode.RUN
                 Label.BIKE -> Mode.BIKE
                 Label.VEHICLE -> Mode.VEHICLE
                 Label.STILL -> Mode.WAIT
@@ -136,6 +150,7 @@ object TripBuilder {
         val mode = dominantMode(finalLegs)
         val allReasons = when (mode) {
             Mode.WALK -> listOf(Reason.WALK_SPEED)
+            Mode.RUN -> listOf(if (activities.any { it.activity == Activity.RUNNING }) Reason.ACTIVITY_RUN else Reason.RUN_SPEED)
             Mode.BIKE -> listOf(if (activities.any { it.activity == Activity.ON_BICYCLE }) Reason.ACTIVITY_BIKE else Reason.BIKE_SPEED)
             else -> reasons
         }
@@ -144,6 +159,7 @@ object TripBuilder {
         val simple = Simplify.douglasPeucker(track, TRACK_EPSILON_M)
         val distance = simple.zipWithNext { a, b -> Geo.distanceM(a.lat, a.lon, b.lat, b.lon) }.sum()
         val stopsS = finalLegs.filter { it.mode == Mode.WAIT }.sumOf { it.durationS }
+        val run = if (mode == Mode.RUN) Runs.measure(finalLegs, start, pts) else null
         return Trip(
             id = id,
             start = start,
@@ -154,19 +170,23 @@ object TripBuilder {
             fromLon = trip.fromLon,
             toLat = toLat,
             toLon = toLon,
-            distanceM = distance.roundToInt(),
+            // One length for a trip that was all run.
+            distanceM = run?.distanceM?.takeIf { finalLegs.all { it.mode == Mode.RUN } } ?: distance.roundToInt(),
             track = TrackCodec.encode(simple),
             legs = finalLegs,
             mode = mode,
             reasons = allReasons,
             excluded = timedOut,
             stopsS = if (mode == Mode.TRANSIT) 0 else stopsS,
+            run = run,
         )
     }
 
     fun dominantMode(legs: List<Leg>): Mode {
         val moving = legs.filter { it.mode != Mode.WAIT && it.mode != Mode.WALK }
         if (moving.isEmpty()) return Mode.WALK
+        // A short run in a long walk leaves it a walk.
+        if (moving.all { it.mode == Mode.RUN } && moving.sumOf { it.durationS } * 2 < legs.filter { it.mode == Mode.WALK }.sumOf { it.durationS }) return Mode.WALK
         return moving.groupBy { it.mode }.maxBy { (_, l) -> l.sumOf { it.durationS } }.key
     }
 
@@ -189,6 +209,7 @@ object TripBuilder {
             val label = when {
                 gap && v >= GAP_VEHICLE_MPS -> Label.VEHICLE
                 v < STILL_MPS -> Label.STILL
+                act == Activity.RUNNING && d / (dt / 1000.0) in (if (gap) RUN_MIN_MPS else 0.0)..RUN_MAX_MPS -> Label.RUN
                 act == Activity.IN_VEHICLE && v > 1.5 -> Label.VEHICLE
                 act == Activity.ON_BICYCLE && v > 1.5 -> Label.BIKE
                 v <= WALK_MAX_MPS -> Label.WALK
@@ -275,6 +296,28 @@ object TripBuilder {
             s.label = Label.VEHICLE; changed = true
         }
         return changed
+    }
+
+    /** What the phone called running, if it was long and quick enough; and a running pace held on foot. */
+    private fun findRuns(input: MutableList<Segment>, activities: List<ActivityEvent>): List<Segment> {
+        for (i in 1 until input.size - 1) {
+            if (input[i].label == Label.WALK && input[i].durS <= RUN_BREAK_S && input[i - 1].label == Label.RUN && input[i + 1].label == Label.RUN) input[i].label = Label.RUN
+        }
+        val segs = merge(input)
+        val moving = activities.filter { it.enter && it.activity != Activity.STILL }.sortedBy { it.t }
+        val onFoot = setOf(Activity.WALKING, Activity.RUNNING)
+        for ((i, s) in segs.withIndex()) when (s.label) {
+            Label.RUN -> if (s.durS < MIN_RUN_S || s.mps < RUN_MIN_MPS) s.label = Label.WALK
+            Label.WALK -> {
+                // Next to a ride it may be the ride, crawling.
+                val byRide = segs.getOrNull(i - 1)?.label == Label.VEHICLE || segs.getOrNull(i + 1)?.label == Label.VEHICLE
+                if (byRide || s.durS < MIN_RUN_S || s.mps !in RUN_SURE_MPS..RUN_MAX_MPS) continue
+                val said = moving.lastOrNull { it.t <= s.fromT + MIN_SEGMENT_S * 1000L }?.activity
+                if (said in onFoot && moving.none { it.activity !in onFoot && it.t in s.fromT..s.toT }) s.label = Label.RUN
+            }
+            else -> Unit
+        }
+        return merge(segs)
     }
 
     private fun merge(segs: MutableList<Segment>): MutableList<Segment> {

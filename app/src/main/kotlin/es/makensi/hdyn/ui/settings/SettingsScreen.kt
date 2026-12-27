@@ -57,6 +57,8 @@ import es.makensi.hdyn.ui.components.InfoRow
 import es.makensi.hdyn.ui.components.SectionTitle
 import es.makensi.hdyn.ui.components.batteryPct
 import es.makensi.hdyn.ui.components.SwitchRow
+import es.makensi.hdyn.ui.explore.Picker
+import es.makensi.hdyn.ui.explore.locale
 import es.makensi.hdyn.ui.home.SetupStep
 import es.makensi.hdyn.ui.home.setupDone
 import es.makensi.hdyn.ui.home.stepTitle
@@ -67,6 +69,9 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
+private val GOALS = (3_000..20_000 step 500).toList()
+private val HEIGHTS = (140..210).toList()
+
 @Composable
 fun SettingsScreen(nav: Nav) {
     val ctx = LocalContext.current
@@ -75,9 +80,7 @@ fun SettingsScreen(nav: Nav) {
     val s by c.settings.flow.collectAsState()
     var confirmDemo by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l)) {
-        Text(stringResource(R.string.tab_settings), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = Spacing.xl))
-
+    SettingsPage(stringResource(R.string.tab_settings), onBack = nav::back) {
         SectionTitle(stringResource(R.string.set_tracking))
         HCard {
             SwitchRow(stringResource(R.string.set_paused), stringResource(R.string.set_paused_sub), s.trackingPaused) { v -> scope.launch { c.setPaused(v) } }
@@ -105,6 +108,13 @@ fun SettingsScreen(nav: Nav) {
             Text(stringResource(R.string.set_power_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SwitchRow(stringResource(R.string.set_notify), stringResource(R.string.set_notify_sub), s.tripEndNote) { v -> scope.launch { c.settings.update { it.copy(tripEndNote = v) } } }
             SwitchRow(stringResource(R.string.set_notify_insights), stringResource(R.string.set_notify_insights_sub), s.notifyInsights) { v -> scope.launch { c.settings.update { it.copy(notifyInsights = v) } } }
+        }
+
+        SectionTitle(stringResource(R.string.tab_activity))
+        HCard {
+            Picker(stringResource(R.string.set_goal), GOALS, s.stepGoal, { stringResource(R.string.steps_n, "%,d".format(locale(), it)) }) { v -> scope.launch { c.settings.update { it.copy(stepGoal = v) } } }
+            Picker(stringResource(R.string.set_height), HEIGHTS, s.heightCm, { stringResource(R.string.fmt_cm, it) }) { v -> scope.launch { c.settings.update { it.copy(heightCm = v) } } }
+            Text(stringResource(R.string.set_height_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         SectionTitle(stringResource(R.string.set_permissions))
@@ -167,7 +177,6 @@ fun SettingsScreen(nav: Nav) {
             InfoRow(stringResource(R.string.set_version), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             Text(stringResource(R.string.set_privacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.height(Spacing.xxl))
     }
 
     if (confirmDemo) {
@@ -177,13 +186,13 @@ fun SettingsScreen(nav: Nav) {
                 scope.launch {
                     val zone = ZoneId.systemDefault()
                     val k = withContext(Dispatchers.Default) {
-                        val (inputs, _) = Simulator.generate(LocalDate.now().minusDays(140), 140, zone)
+                        val (inputs, _) = Simulator.generate(LocalDate.now().minusDays(140), 140, zone, sport = true)
                         Simulator.run(inputs, zone).first
                     }
                     c.knowledge.replace { k }
                     // Demo steps for the statistics screen: ~400 days, busier weekdays, a summer dip.
                     val rnd = java.util.Random(7)
-                    c.steps.restore((1L..400L).associate { back ->
+                    c.steps.restore((0L..400L).associate { back ->
                         val d = LocalDate.now().minusDays(back)
                         val base = if (d.dayOfWeek.value <= 5) 8_500 else 6_000
                         val season = if (d.monthValue in 7..8) -1_500 else 0

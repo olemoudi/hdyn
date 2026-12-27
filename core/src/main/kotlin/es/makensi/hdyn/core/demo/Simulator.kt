@@ -37,11 +37,15 @@ object Simulator {
     val CAR_A = listOf(HOME, P(40.4450, -3.7000), P(40.4650, -3.6800), WORK)
     val CAR_B = listOf(HOME, P(40.4300, -3.6600), P(40.4500, -3.6450), WORK)
 
-    enum class Way { CAR_A, CAR_B, METRO, WALK }
+    val RUN_SHORT = listOf(HOME, P(40.4400, -3.7010), P(40.4420, -3.6860), P(40.4310, -3.6850), HOME)
+    val RUN_LONG = listOf(HOME, P(40.4450, -3.7120), P(40.4560, -3.6950), P(40.4480, -3.6720), P(40.4330, -3.6780), HOME)
+    val RIDE = listOf(HOME, P(40.4600, -3.7150), P(40.4850, -3.6900), P(40.4600, -3.6700), HOME)
+
+    enum class Way { CAR_A, CAR_B, METRO, WALK, RUN_SHORT, RUN_LONG, BIKE }
 
     data class Planned(val way: Way, val departure: Long, val from: P, val to: P)
 
-    fun generate(firstDay: LocalDate, days: Int, zone: ZoneId, seed: Long = 7): Pair<List<Input>, List<Planned>> {
+    fun generate(firstDay: LocalDate, days: Int, zone: ZoneId, seed: Long = 7, sport: Boolean = false): Pair<List<Input>, List<Planned>> {
         val rnd = Random(seed)
         val out = ArrayList<Input>()
         val plan = ArrayList<Planned>()
@@ -60,6 +64,15 @@ object Simulator {
                 val go = day.atTime(LocalTime.of(11, 0)).atZone(zone).toInstant().toEpochMilli() + rnd.nextInt(90 * 60) * 1000L
                 legs += Triple(go, SHOP, Way.WALK)
                 legs += Triple(go + (35 + rnd.nextInt(20)) * 60_000L, HOME, Way.WALK)
+            }
+            if (sport) {
+                fun at(h: Int, m: Int) = day.atTime(LocalTime.of(h, m)).atZone(zone).toInstant().toEpochMilli() + rnd.nextInt(20 * 60) * 1000L
+                when (day.dayOfWeek) {
+                    DayOfWeek.TUESDAY, DayOfWeek.THURSDAY -> legs += Triple(at(20, 0), HOME, Way.RUN_SHORT)
+                    DayOfWeek.SATURDAY -> legs.add(0, Triple(at(8, 30), HOME, Way.RUN_LONG))
+                    DayOfWeek.SUNDAY -> legs += Triple(at(17, 0), HOME, Way.BIKE)
+                    else -> Unit
+                }
             }
             for ((dep, to, way) in legs) {
                 idle(out, at, t, dep, rnd)
@@ -142,6 +155,18 @@ object Simulator {
                 out += ActIn(ActivityEvent(t + 40_000, Activity.WALKING))
                 t = move(out, listOf(from, to), t, 1.3 + r.nextGaussian() * 0.05, r)
             }
+            else -> Unit
+        }
+        when (way) {
+            Way.RUN_SHORT, Way.RUN_LONG -> {
+                out += ActIn(ActivityEvent(t + 30_000, Activity.RUNNING))
+                t = move(out, if (way == Way.RUN_SHORT) RUN_SHORT else RUN_LONG, t, 2.95 + r.nextGaussian() * 0.15, r)
+            }
+            Way.BIKE -> {
+                out += ActIn(ActivityEvent(t + 30_000, Activity.ON_BICYCLE))
+                t = move(out, RIDE, t, 4.8 + r.nextGaussian() * 0.3, r)
+            }
+            else -> Unit
         }
         // Arrived: the service keeps reading until the stay is certain.
         var a = t

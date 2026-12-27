@@ -27,9 +27,10 @@ import es.makensi.hdyn.ui.theme.Spacing
 /** A settings group with a screen of its own: title, back, and its content scrolling clear of the keyboard. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         TopAppBar(
+                    modifier = Modifier.padding(horizontal = Spacing.xs),
             title = { Text(title) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),

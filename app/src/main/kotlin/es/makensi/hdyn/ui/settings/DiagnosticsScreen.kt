@@ -1,5 +1,6 @@
 package es.makensi.hdyn.ui.settings
 
+import es.makensi.hdyn.ui.theme.Spacing
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -94,6 +95,7 @@ fun DiagnosticsScreen(buildReport: suspend () -> String, onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
+                            modifier = Modifier.padding(horizontal = Spacing.xs),
                 title = { Text(stringResource(R.string.diag_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

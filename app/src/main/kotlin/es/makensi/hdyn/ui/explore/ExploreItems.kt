@@ -1,5 +1,7 @@
 package es.makensi.hdyn.ui.explore
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -139,8 +141,9 @@ fun <T> Picker(title: String, options: List<T>, selected: T, name: @Composable (
             Modifier.fillMaxWidth().heightIn(min = Spacing.touch).clickable(onClickLabel = title) { open = true },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(name(selected), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = Spacing.m))
+            // The value takes what it needs, up to half the screen; the label wraps in the rest.
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = Spacing.m))
+            Text(name(selected), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.End, modifier = Modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp / 2).dp))
             Icon(Icons.Outlined.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // Under its value, at the right; a long list opens at what is chosen, with some before it.

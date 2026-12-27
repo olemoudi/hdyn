@@ -1,5 +1,6 @@
 package es.makensi.hdyn.core.model
 
+import es.makensi.hdyn.core.activity.Runs
 import es.makensi.hdyn.core.analysis.Paths
 import es.makensi.hdyn.core.detect.TripBuilder
 import es.makensi.hdyn.core.geo.Geo
@@ -59,10 +60,10 @@ object KnowledgeOps {
         val track = TrackCodec.decode(a.track) + TrackCodec.decode(b.track).map { TrackPoint(it.lat, it.lon, it.tS + offset) }
         val (legs, vehicleReasons) = TripBuilder.classify(joined)
         val mode = TripBuilder.dominantMode(legs)
-        val reasons = if (mode == Mode.WALK || mode == Mode.BIKE) (a.reasons + b.reasons).distinct() else vehicleReasons
+        val reasons = if (mode == Mode.WALK || mode == Mode.RUN || mode == Mode.BIKE) (a.reasons + b.reasons).distinct() else vehicleReasons
         // An errand is reached on foot (or bike): a walk next to the stop. Vehicle on both sides is a jam, a
         // red light or a platform — a place of passage, never suggested as a place.
-        val onFoot = setOf(Mode.WALK, Mode.BIKE)
+        val onFoot = setOf(Mode.WALK, Mode.RUN, Mode.BIKE)
         val visit = a.legs.lastOrNull()?.mode in onFoot || b.legs.firstOrNull()?.mode in onFoot
         val stop = Stop(a.toLat, a.toLon, gapFrom, offset - gapFrom, visit)
         return a.copy(
@@ -72,6 +73,7 @@ object KnowledgeOps {
             track = TrackCodec.encode(track),
             legs = legs, mode = mode, reasons = reasons,
             excluded = a.excluded || b.excluded,
+            run = if (mode == Mode.RUN) Runs.join(a.run, b.run, offset) else null,
             stopsS = a.stopsS + b.stopsS + if (mode == Mode.TRANSIT) 0 else offset - gapFrom,
         )
     }
@@ -85,7 +87,7 @@ object KnowledgeOps {
     }
 
     private fun learnMode(k: Knowledge, t: Trip): Trip {
-        if (t.mode == Mode.WALK || t.mode == Mode.BIKE) return t
+        if (t.mode == Mode.WALK || t.mode == Mode.RUN || t.mode == Mode.BIKE) return t
         val taught = similar(k, t).mapNotNull { it.modeByUser }.filter { it == Mode.CAR || it == Mode.TRANSIT }
         if (taught.isEmpty()) return t
         val mode = taught.groupingBy { it }.eachCount().maxBy { it.value }.key
@@ -137,6 +139,7 @@ object KnowledgeOps {
             startUncertaintyS = uncertaintyS, track = track, legs = legs,
             stops = t.stops.map { it.copy(atS = it.atS + shiftS) },
             startEstimated = estimated, startByUser = byUser,
+            run = t.run?.let { it.copy(fromS = (it.fromS + shiftS).coerceAtLeast(0)) },
         )
     }
 

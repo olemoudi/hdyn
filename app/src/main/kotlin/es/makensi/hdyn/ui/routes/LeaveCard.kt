@@ -44,7 +44,7 @@ fun LeaveCard(l: Leave, tomorrow: Boolean, onClick: (() -> Unit)?) {
         )
         Text(
             stringResource(R.string.leave_basis, variantName(l.variant), l.n) +
-                if (l.variant.mode == Mode.WALK || l.variant.mode == Mode.BIKE) "" else " " + stringResource(R.string.leave_traffic),
+                if (l.variant.mode == Mode.WALK || l.variant.mode == Mode.RUN || l.variant.mode == Mode.BIKE) "" else " " + stringResource(R.string.leave_traffic),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         TextButton(onClick = { asking = true }) { Text(stringResource(R.string.leave_change)) }

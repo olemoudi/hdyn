@@ -26,7 +26,7 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
 ## Layout
 - `:core` — pure JVM, all logic, fully unit-tested (`./gradlew :core:test`): `detect/` (TripDetector state
   machine, TripBuilder legs + car/transit classification with reasons, Engine = detector+journal+builder+
-  knowledge), `places/`, `analysis/` (Routes/variants/head-to-head comparison matched by departure time,
+  knowledge), `places/`, `activity/` (runs, active days, records), `analysis/` (Routes/variants/head-to-head comparison matched by departure time,
   Insights, Departures, Trials, Yearly, Summaries, Explore = any question over the trips, Naming), `model/` (Model, KnowledgeOps), `store/` (KnowledgeCodec, BackupPayload),
   `crypto/BackupCrypto`, `transit/` (Stops; timetables, journey planner, advice), `roads/` (street graph, router, map advice), `demo/Simulator` (synthetic weeks through the real Engine:
   end-to-end tests and the debug build's demo data).

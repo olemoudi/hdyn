@@ -1,6 +1,8 @@
 package es.makensi.hdyn.ui.routes
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +40,7 @@ import es.makensi.hdyn.ui.components.HCard
 import es.makensi.hdyn.ui.components.ModeBadge
 import es.makensi.hdyn.ui.components.NavRow
 import es.makensi.hdyn.ui.components.hours
+import es.makensi.hdyn.ui.components.ScreenTitle
 import es.makensi.hdyn.ui.components.SectionTitle
 import es.makensi.hdyn.ui.components.TripRow
 import es.makensi.hdyn.ui.components.dayLabel
@@ -66,12 +69,9 @@ fun TripsScreen(nav: Nav) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val places = remember(analysis.knowledge) { analysis.knowledge.places.associateBy { it.id } }
     Column(Modifier.fillMaxWidth()) {
-        Text(
-            stringResource(R.string.tab_trips), style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(start = Spacing.l, top = Spacing.xl, bottom = Spacing.s),
-        )
+        Box(Modifier.padding(horizontal = Spacing.l)) { ScreenTitle(stringResource(R.string.tab_trips)) }
         Tabs(tab) { tab = it }
-        if (tab == 0) {
+        rememberSaveableStateHolder().SaveableStateProvider(tab) { if (tab == 0) {
             // What takes most of the year first: where a change is worth most.
             val byCost = remember(analysis) {
                 val now = System.currentTimeMillis()
@@ -90,11 +90,7 @@ fun TripsScreen(nav: Nav) {
                 analysis.knowledge.trips.sortedByDescending { it.start }
                     .groupBy { Instant.ofEpochMilli(it.start).atZone(ZoneId.systemDefault()).toLocalDate() }
             }
-            val steps by c.steps.flow.collectAsState()
             LazyColumn(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
-                item(key = "steps") {
-                    NavRow(stringResource(R.string.steps_title), stringResource(R.string.steps_today, "%,d".format(steps[LocalDate.now()] ?: 0L))) { nav.open(Detail.Steps) }
-                }
                 if (analysis.ready && byDay.isEmpty()) {
                     item { EmptyState(Icons.Outlined.Route, stringResource(R.string.empty_trips_title), stringResource(R.string.empty_trips_body)) }
                 }
@@ -104,7 +100,7 @@ fun TripsScreen(nav: Nav) {
                 }
                 item { Spacer(Modifier.height(Spacing.xl)) }
             }
-        }
+        } }
     }
 }
 

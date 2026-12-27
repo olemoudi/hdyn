@@ -13,6 +13,7 @@
     <string name="notif_trip_text">Toca para verlo o corregir cómo fuiste</string>
     <string name="mode_walk">a pie</string>
     <string name="mode_bike">en bici</string>
+    <string name="mode_run">corriendo</string>
     <string name="mode_car">en coche</string>
     <string name="mode_transit">transporte público</string>
     <string name="mode_wait">esperando</string>

@@ -68,6 +68,7 @@ fun StepsScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxWidth()) {
         TopAppBar(
+                    modifier = Modifier.padding(horizontal = Spacing.xs),
             title = { Text(stringResource(R.string.steps_title)) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),

@@ -1,5 +1,7 @@
 package es.makensi.hdyn.ui.home
 
+import java.util.Optional
+import es.makensi.hdyn.ui.loaded
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.Canvas
@@ -20,15 +22,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +63,7 @@ import es.makensi.hdyn.ui.components.NavRow
 import es.makensi.hdyn.ui.Tab
 import es.makensi.hdyn.ui.routes.LeaveCard
 import es.makensi.hdyn.ui.routes.TrialCard
+import es.makensi.hdyn.ui.components.ScreenTitle
 import es.makensi.hdyn.ui.components.SectionTitle
 import es.makensi.hdyn.ui.components.TripRow
 import es.makensi.hdyn.ui.components.clock
@@ -88,25 +93,24 @@ fun HomeScreen(nav: Nav) {
     val trying = remember(analysis) { analysis.routes.mapNotNull { r -> Trials.active(analysis.knowledge, r)?.let { it to r } } }
     val settings by c.settings.flow.collectAsState()
     val tracking by c.tracker.state.collectAsState()
-    val leave by produceState<Leave?>(null, analysis, settings.arriveBy, tracking.phase, tracking.stay) {
-        while (true) {
-            value = withContext(Dispatchers.Default) { c.nextLeave() }
-            delay(60_000)
-        }
+    var minute by remember { mutableLongStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000); minute++ } }
+    val leaving by loaded("leave", analysis, settings.arriveBy, tracking.phase, tracking.stay, minute) {
+        if (analysis.ready) withContext(Dispatchers.Default) { Optional.ofNullable(c.nextLeave()) } else null
     }
+    val leave = leaving?.orElse(null)
 
-    @Suppress("ProduceStateDoesNotAssignValue") // it does: lint misses it
-    val unnamed by produceState(0, analysis, settings.dismissedInsights) { value = if (analysis.ready) withContext(Dispatchers.Default) { c.toName().size } else 0 }
+    val toName by loaded("unnamed", analysis, settings.dismissedInsights) { if (analysis.ready) withContext(Dispatchers.Default) { c.toName().size } else null }
+    val unnamed = toName ?: 0
 
     LazyColumn(
         Modifier.fillMaxWidth().padding(horizontal = Spacing.l),
         verticalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
         item {
-            Text(
-                stringResource(R.string.home_title), style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(top = Spacing.xl),
-            )
+            ScreenTitle(stringResource(R.string.home_title)) {
+                IconButton(onClick = { nav.open(Detail.Settings) }) { Icon(Icons.Outlined.Settings, stringResource(R.string.tab_settings)) }
+            }
         }
         item { SetupCard() }
         item { StatusCard() }
@@ -180,7 +184,7 @@ private fun StatusCard() {
     }
 }
 
-private val MODE_ORDER = listOf(Mode.WALK, Mode.BIKE, Mode.TRANSIT, Mode.CAR, Mode.WAIT)
+private val MODE_ORDER = listOf(Mode.WALK, Mode.RUN, Mode.BIKE, Mode.TRANSIT, Mode.CAR, Mode.WAIT)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

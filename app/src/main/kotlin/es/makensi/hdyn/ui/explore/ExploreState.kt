@@ -1,11 +1,11 @@
 package es.makensi.hdyn.ui.explore
 
+import es.makensi.hdyn.ui.loaded
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -44,11 +44,11 @@ import java.util.Locale
 enum class Scope { ALL, PLACE, ROUTE }
 
 /** The view on screen and the ones it was narrowed from, for "back". */
-class ExploreState(val scope: Scope, views: List<TripView>) {
+class ExploreState(val scope: Scope, views: List<TripView>, filtering: Boolean = false, allTrips: Boolean = false) {
     var views by mutableStateOf(views)
         private set
-    var filtering by mutableStateOf(false)
-    var allTrips by mutableStateOf(false)
+    var filtering by mutableStateOf(filtering)
+    var allTrips by mutableStateOf(allTrips)
     val view: TripView get() = views.last()
 
     /** The same question asked otherwise: replaces the view. */
@@ -64,18 +64,17 @@ private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 @Composable
 fun rememberExploreState(scope: Scope, initial: TripView): ExploreState = rememberSaveable(
     saver = listSaver(
-        save = { s -> s.views.map { json.encodeToString(TripView.serializer(), it) } },
-        restore = { l -> ExploreState(scope, l.map { json.decodeFromString(TripView.serializer(), it) }) },
+        save = { s -> listOf(s.filtering.toString(), s.allTrips.toString()) + s.views.map { json.encodeToString(TripView.serializer(), it) } },
+        restore = { l -> ExploreState(scope, l.drop(2).map { json.decodeFromString(TripView.serializer(), it) }, l[0].toBoolean(), l[1].toBoolean()) },
     ),
 ) { ExploreState(scope, listOf(initial)) }
 
 data class ExploreData(val view: TripView, val explored: Explored, val drawn: DrawnTrips)
 
 /** Off the main thread; the last answer stays on screen while the next is worked out. Null only before the first. */
-@Suppress("ProduceStateDoesNotAssignValue") // it does: lint misses it
 @Composable
-fun exploreData(view: TripView, analysis: Analysis): State<ExploreData?> = produceState<ExploreData?>(null, view, analysis) {
-    value = if (!analysis.ready) null else withContext(Dispatchers.Default) {
+fun exploreData(view: TripView, analysis: Analysis): State<ExploreData?> = loaded("explore", view, analysis) {
+    if (!analysis.ready) null else withContext(Dispatchers.Default) {
         val e = Explore.run(analysis.knowledge.trips, view, ZoneId.systemDefault(), LocalDate.now())
         ExploreData(view, e, DrawnTrips.of(Explore.lines(e.trips, analysis.routes, view.everyTrip)))
     }

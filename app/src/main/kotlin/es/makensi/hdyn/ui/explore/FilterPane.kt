@@ -1,5 +1,8 @@
 package es.makensi.hdyn.ui.explore
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -54,17 +57,26 @@ import java.time.format.TextStyle
 private const val DAY_MS = 86_400_000L
 private const val STEP_MIN = 30
 
+/** The filters take the place of [page], which is as it was when they close. */
+@Composable
+fun WithFilters(state: ExploreState, matching: Int?, places: List<Place>, page: @Composable () -> Unit) {
+    val holder = rememberSaveableStateHolder()
+    // A tab is already under the status bar; a detail screen is not.
+    if (state.filtering) Box(if (state.scope == Scope.ALL) Modifier else Modifier.statusBarsPadding()) { FilterPane(state, matching, places) }
+    else holder.SaveableStateProvider("page") { page() }
+}
+
 /** Every way to choose trips, on its own page over the analysis; each touch counts at once. */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun FilterPane(state: ExploreState, matching: Int?, places: List<Place>) {
+private fun FilterPane(state: ExploreState, matching: Int?, places: List<Place>) {
     val v = state.view
     fun set(n: TripView) = state.set(n)
     val close = { state.filtering = false }
     var dates by rememberSaveable { mutableStateOf(false) }
     BackHandler(onBack = close)
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = Spacing.l, top = Spacing.l, end = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = Spacing.l, top = Spacing.l, end = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.filters), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             IconButton(onClick = close) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
         }
@@ -82,7 +94,7 @@ fun FilterPane(state: ExploreState, matching: Int?, places: List<Place>) {
                 }
             }
             SectionTitle(stringResource(R.string.by_mode))
-            Chips(listOf(Mode.WALK, Mode.BIKE, Mode.CAR, Mode.TRANSIT), { it in v.modes }, { modeLabel(it) }) { set(v.copy(modes = v.modes.toggle(it))) }
+            Chips(listOf(Mode.WALK, Mode.RUN, Mode.BIKE, Mode.CAR, Mode.TRANSIT), { it in v.modes }, { modeLabel(it) }) { set(v.copy(modes = v.modes.toggle(it))) }
             SectionTitle(stringResource(R.string.by_weekday))
             Chips(listOf((1..5).toSet(), setOf(6, 7)), { it == v.days }, { daysText(it) }) { set(v.copy(days = if (v.days == it) emptySet() else it)) }
             Chips((1..7).toList(), { it in v.days }, { dayName(it, TextStyle.SHORT_STANDALONE) }) { d -> set(v.copy(days = v.days.toggle(d).let { if (it.size == 7) emptySet() else it })) }

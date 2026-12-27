@@ -25,6 +25,8 @@ data class ActivityEvent(val t: Long, val activity: Activity, val enter: Boolean
 enum class Mode {
     @SerialName("walk") WALK,
     @SerialName("bike") BIKE,
+    /** Since 0.1.14; a run used to be a walk, or a vehicle when quick. */
+    @SerialName("run") RUN,
     @SerialName("car") CAR,
     @SerialName("transit") TRANSIT,
     /** A vehicle leg not yet told apart (only inside the classifier). */
@@ -47,6 +49,7 @@ data class Leg(
     val stopsNear: Int = 0,
 ) {
     val durationS: Int get() = toS - fromS
+    val onFoot: Boolean get() = mode == Mode.WALK || mode == Mode.RUN
     val isVehicle: Boolean get() = mode == Mode.VEHICLE || mode == Mode.CAR || mode == Mode.TRANSIT
 }
 
@@ -55,6 +58,8 @@ data class Leg(
 enum class Reason {
     @SerialName("speed_walk") WALK_SPEED,
     @SerialName("speed_bike") BIKE_SPEED,
+    @SerialName("speed_run") RUN_SPEED,
+    @SerialName("activity_run") ACTIVITY_RUN,
     @SerialName("activity_vehicle") ACTIVITY_VEHICLE,
     @SerialName("activity_bike") ACTIVITY_BIKE,
     @SerialName("waited_before_vehicle") WAITED_BEFORE_VEHICLE,
@@ -80,6 +85,22 @@ data class Stop(
     val durationS: Int,
     /** Walked or cycled to or from it (an errand), as opposed to sitting in a vehicle (a jam, a platform). */
     val visit: Boolean,
+)
+
+/**
+ * The running part of a trip, measured on its fixes when it ended: the track kept is simplified by shape, so on a
+ * straight street it no longer knows the pace. A few numbers a run, kept for good.
+ */
+@Serializable
+data class RunInfo(
+    /** Seconds since the trip's start. */
+    val fromS: Int,
+    val durationS: Int,
+    val distanceM: Int,
+    /** Seconds each whole kilometre took, in order; empty when two halves were joined. */
+    val splits: List<Int> = emptyList(),
+    /** Fastest seconds over each of [es.makensi.hdyn.core.activity.Runs.DISTANCES] (metres) it was long enough for. */
+    val best: Map<Int, Int> = emptyMap(),
 )
 
 @Serializable
@@ -116,6 +137,7 @@ data class Trip(
     val startEstimated: Boolean = false,
     /** The user said when they left ([startUncertaintyS] is then 0). */
     val startByUser: Boolean = false,
+    val run: RunInfo? = null,
 ) {
     val durationS: Int get() = ((end - start) / 1000).toInt()
     val effectiveMode: Mode get() = modeByUser ?: mode

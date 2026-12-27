@@ -1,5 +1,9 @@
 package es.makensi.hdyn.ui.places
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.size
+import es.makensi.hdyn.ui.loaded
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +30,6 @@ import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +65,7 @@ import es.makensi.hdyn.data.SharedPoint
 import es.makensi.hdyn.tracking.Permissions
 import es.makensi.hdyn.ui.components.ConfirmDialog
 import es.makensi.hdyn.ui.components.EmptyState
+import es.makensi.hdyn.ui.components.ScreenTitle
 import es.makensi.hdyn.ui.components.SectionTitle
 import es.makensi.hdyn.ui.components.placeName
 import es.makensi.hdyn.ui.components.duration
@@ -73,7 +77,6 @@ import es.makensi.hdyn.ui.map.DrawnTrips
 import es.makensi.hdyn.ui.map.TripsMapCard
 import es.makensi.hdyn.ui.map.drawnPlaces
 import org.osmdroid.util.GeoPoint
-import androidx.compose.runtime.produceState
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.IconButton
 import kotlinx.coroutines.Dispatchers
@@ -162,15 +165,54 @@ fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); now = System.currentTimeMillis() } }
     val stats = remember(analysis.knowledge, now) { c.placeStats(now) }
     val settings by c.settings.flow.collectAsState()
-    @Suppress("ProduceStateDoesNotAssignValue") // it does: lint misses it
-    val toName by produceState(emptyList<Unnamed>(), analysis, settings.dismissedInsights) {
-        value = if (analysis.ready) withContext(Dispatchers.Default) { c.toName() } else emptyList()
-    }
+    val suggested by loaded("unnamed", analysis, settings.dismissedInsights) { if (analysis.ready) withContext(Dispatchers.Default) { c.toName() } else null }
+    val toName = suggested.orEmpty()
     var allToName by rememberSaveable { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            item(key = "title") { Text(stringResource(R.string.tab_places), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = Spacing.xl)) }
+            item(key = "title") {
+                ScreenTitle(stringResource(R.string.tab_places)) {
+                    Box {
+                        val busy = stringResource(R.string.places_locating)
+                        IconButton(onClick = { addMenu = true }, enabled = !locating) {
+                            if (locating) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp).semantics { contentDescription = busy }) else Icon(Icons.Outlined.Add, stringResource(R.string.places_add))
+                        }
+                        DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.places_add_here)) },
+                                leadingIcon = { Icon(Icons.Outlined.MyLocation, null) },
+                                enabled = !locating,
+                                onClick = {
+                                    addMenu = false
+                                    if (!Permissions.fine(ctx)) { locateFailed = true; return@DropdownMenuItem }
+                                    locating = true
+                                    scope.launch {
+                                        val loc = currentLocation(ctx)
+                                        locating = false
+                                        if (loc == null) locateFailed = true else editor.edit(newAnchor(loc.first, loc.second), isNew = true)
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.places_add_map)) },
+                                leadingIcon = { Icon(Icons.Outlined.Map, null) },
+                                onClick = { addMenu = false; editor.picking = Picking(newAnchor(0.0, 0.0), isNew = true, backToDialog = false) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.places_add_paste)) },
+                                leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) },
+                                onClick = { addMenu = false; pasting = true },
+                            )
+                            HorizontalDivider()
+                            Text(
+                                stringResource(R.string.places_share_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s).widthIn(max = 260.dp),
+                            )
+                        }
+                    }
+                }
+            }
             if (analysis.ready && places.isEmpty()) {
                 item { EmptyState(Icons.Outlined.Place, stringResource(R.string.places_empty_title), stringResource(R.string.places_empty_body)) }
                 return@LazyColumn
@@ -184,7 +226,7 @@ fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
                     var sum = 0
                     onMap.sortedByDescending { it.visits }.takeWhile { (sum < enough).also { _ -> sum += it.visits + 1 } }.map { GeoPoint(it.lat, it.lon) }
                 }
-                TripsMapCard(remember(frame) { DrawnTrips(emptyList(), frame) }, drawn, onPlace = { nav.open(Detail.PlaceD(it)) }, onLine = {})
+                TripsMapCard("places", remember(frame) { DrawnTrips(emptyList(), frame) }, drawn, onPlace = { nav.open(Detail.PlaceD(it)) }, onLine = {})
             }
             // Asked for first: a place without a name makes every other screen harder to read.
             if (toName.isNotEmpty()) {
@@ -212,46 +254,7 @@ fun PlacesScreen(nav: es.makensi.hdyn.ui.Nav) {
                 }
                 if (showOccasional) itemsIndexed(others, key = { _, p -> p.id }) { i, p -> PlaceRow(p, i > 0, places, stats[p.id]?.thisWeekS) { nav.open(Detail.PlaceD(p.id)) } }
             }
-            item { Spacer(Modifier.height(96.dp)) }
-        }
-        Box(Modifier.align(Alignment.BottomEnd).padding(Spacing.l)) {
-            ExtendedFloatingActionButton(
-                onClick = { addMenu = true },
-                icon = { if (locating) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.height(20.dp)) else Icon(Icons.Outlined.Add, null) },
-                text = { Text(stringResource(if (locating) R.string.places_locating else R.string.places_add)) },
-            )
-            DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.places_add_here)) },
-                    leadingIcon = { Icon(Icons.Outlined.MyLocation, null) },
-                    enabled = !locating,
-                    onClick = {
-                        addMenu = false
-                        if (!Permissions.fine(ctx)) { locateFailed = true; return@DropdownMenuItem }
-                        locating = true
-                        scope.launch {
-                            val loc = currentLocation(ctx)
-                            locating = false
-                            if (loc == null) locateFailed = true else editor.edit(newAnchor(loc.first, loc.second), isNew = true)
-                        }
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.places_add_map)) },
-                    leadingIcon = { Icon(Icons.Outlined.Map, null) },
-                    onClick = { addMenu = false; editor.picking = Picking(newAnchor(0.0, 0.0), isNew = true, backToDialog = false) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.places_add_paste)) },
-                    leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) },
-                    onClick = { addMenu = false; pasting = true },
-                )
-                HorizontalDivider()
-                Text(
-                    stringResource(R.string.places_share_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s).widthIn(max = 260.dp),
-                )
-            }
+            item { Spacer(Modifier.height(Spacing.xl)) }
         }
     }
     PlaceEditorDialogs(editor, places)

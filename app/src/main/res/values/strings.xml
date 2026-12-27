@@ -13,6 +13,7 @@
     <string name="notif_trip_text">Tap to see it or correct how you travelled</string>
     <string name="mode_walk">on foot</string>
     <string name="mode_bike">by bike</string>
+    <string name="mode_run">running</string>
     <string name="mode_car">by car</string>
     <string name="mode_transit">public transport</string>
     <string name="mode_wait">waiting</string>

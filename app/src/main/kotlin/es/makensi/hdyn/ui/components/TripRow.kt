@@ -45,7 +45,7 @@ fun TripRow(t: Trip, places: Map<String, Place>, title: String = tripTitle(t, pl
         ModeBadge(t.effectiveMode)
         Column(Modifier.weight(1f)) {
             Text(
-                title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textDecoration = if (t.excluded) TextDecoration.LineThrough else null,
             )
             Text(

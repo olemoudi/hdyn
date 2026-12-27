@@ -63,6 +63,10 @@ data class Settings(
     val arriveBy: Map<String, Int> = emptyMap(),
     /** Ways of looking at the trips the user kept (Explore), newest last, at most [MAX_VIEWS]. */
     val views: List<SavedView> = emptyList(),
+    /** Steps a day to reach. */
+    val stepGoal: Int = 8_000,
+    /** Gives the length of a step, and with it the metres walked. */
+    val heightCm: Int = es.makensi.hdyn.core.activity.Active.DEFAULT_HEIGHT_CM,
 ) {
     /** Minutes of GPS a day (unplugged) before the service falls back to Wi-Fi/cell positions. */
     val gpsBudgetMin: Int get() = power.gpsBudgetMin

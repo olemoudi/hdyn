@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.DirectionsBike
 import androidx.compose.material.icons.outlined.DirectionsCar
@@ -36,8 +37,8 @@ object Spacing {
     val touch = 48.dp
     val cardRadius = 16.dp
     val chartHeight = 72.dp
+    val barsHeight = 160.dp
     val trackHeight = 240.dp
-    val mapHeight = 280.dp
 }
 
 /** Motion: short and purposeful. */
@@ -49,10 +50,11 @@ object Motion {
 
 /** One colour per way of travelling, the same on every screen (cards, bars, tracks, chips). */
 @Immutable
-data class ModeColors(val walk: Color, val bike: Color, val car: Color, val transit: Color, val wait: Color) {
+data class ModeColors(val walk: Color, val bike: Color, val run: Color, val car: Color, val transit: Color, val wait: Color) {
     fun of(m: Mode): Color = when (m) {
         Mode.WALK -> walk
         Mode.BIKE -> bike
+        Mode.RUN -> run
         Mode.CAR, Mode.VEHICLE -> car
         Mode.TRANSIT -> transit
         Mode.WAIT -> wait
@@ -60,14 +62,15 @@ data class ModeColors(val walk: Color, val bike: Color, val car: Color, val tran
 }
 
 // Told apart by colour-blind eyes too, any two of them (dataviz validator, all pairs): on the map colour is all a line has.
-private val DarkModes = ModeColors(Color(0xFF4FAF6A), Color(0xFFD660A8), Color(0xFF3987E5), Color(0xFFE0812B), Color(0xFF8A8F98))
-private val LightModes = ModeColors(Color(0xFF2E8B47), Color(0xFFC2347F), Color(0xFF1F6FB5), Color(0xFFC2620E), Color(0xFF6B7078))
+private val DarkModes = ModeColors(Color(0xFF4FAF6A), Color(0xFFD660A8), Color(0xFFB9A7F5), Color(0xFF3987E5), Color(0xFFE0812B), Color(0xFF8A8F98))
+private val LightModes = ModeColors(Color(0xFF2E8B47), Color(0xFFC2347F), Color(0xFF6230B0), Color(0xFF1F6FB5), Color(0xFFC2620E), Color(0xFF6B7078))
 
 val LocalModeColors = staticCompositionLocalOf { DarkModes }
 
 fun modeIcon(m: Mode): ImageVector = when (m) {
     Mode.WALK -> Icons.AutoMirrored.Outlined.DirectionsWalk
     Mode.BIKE -> Icons.Outlined.DirectionsBike
+    Mode.RUN -> Icons.AutoMirrored.Outlined.DirectionsRun
     Mode.CAR, Mode.VEHICLE -> Icons.Outlined.DirectionsCar
     Mode.TRANSIT -> Icons.Outlined.DirectionsSubway
     Mode.WAIT -> Icons.Outlined.HourglassEmpty

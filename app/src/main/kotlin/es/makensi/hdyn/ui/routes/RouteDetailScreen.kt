@@ -1,5 +1,7 @@
 package es.makensi.hdyn.ui.routes
 
+import es.makensi.hdyn.ui.components.BarTitle
+import es.makensi.hdyn.ui.explore.WithFilters
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,7 +53,6 @@ import es.makensi.hdyn.core.analysis.GroupBy
 import es.makensi.hdyn.core.analysis.TripView
 import es.makensi.hdyn.ui.explore.ChartCard
 import es.makensi.hdyn.ui.explore.FilterBar
-import es.makensi.hdyn.ui.explore.FilterPane
 import es.makensi.hdyn.ui.explore.Scope
 import es.makensi.hdyn.ui.explore.exploreData
 import es.makensi.hdyn.ui.explore.exploreTrips
@@ -60,7 +61,6 @@ import es.makensi.hdyn.ui.map.TripsMapCard
 import es.makensi.hdyn.ui.map.drawnPlaces
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.statusBarsPadding
 import es.makensi.hdyn.core.analysis.Variant
 import es.makensi.hdyn.ui.Detail
 import es.makensi.hdyn.ui.Nav
@@ -94,66 +94,68 @@ fun RouteDetailScreen(fromId: String, toId: String, nav: Nav) {
     val cost = remember(full) { full?.let { Yearly.cost(it, System.currentTimeMillis()) } }
     val leave = remember(full, settings.arriveBy) { full?.let(c::leaveOn) }
 
-    if (state.filtering) { Box(Modifier.statusBarsPadding()) { FilterPane(state, data?.explored?.trips?.size, analysis.knowledge.places) }; return }
-    BackHandler(enabled = state.views.size > 1) { state.undo() }
+    WithFilters(state, data?.explored?.trips?.size, analysis.knowledge.places) {
+        BackHandler(enabled = state.views.size > 1) { state.undo() }
 
-    Column(Modifier.fillMaxWidth()) {
-        TopAppBar(
-            title = {
-                Text(
-                    when {
-                        route == null -> ""
-                        fromId == toId -> stringResource(R.string.trip_loop_from, placeName(route.from))
-                        else -> stringResource(R.string.route_from_to, placeName(route.from), placeName(route.to))
-                    },
-                )
-            },
-            navigationIcon = { IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-        )
-        if (route == null) return@Column
-        LazyColumn(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            cost?.let { y ->
-                item {
-                    Text(
-                        if (y.waitingS >= 3600) stringResource(R.string.route_year_wait, hours(y.movingS), hours(y.waitingS)) else stringResource(R.string.route_year, hours(y.movingS)),
-                        style = MaterialTheme.typography.bodyLarge,
+        Column(Modifier.fillMaxWidth()) {
+            TopAppBar(
+                            modifier = Modifier.padding(horizontal = Spacing.xs),
+                title = {
+                BarTitle(
+                        when {
+                            route == null -> ""
+                            fromId == toId -> stringResource(R.string.trip_loop_from, placeName(route.from))
+                            else -> stringResource(R.string.route_from_to, placeName(route.from), placeName(route.to))
+                        },
                     )
+                },
+                navigationIcon = { IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+            if (route == null) return@Column
+            LazyColumn(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                cost?.let { y ->
+                    item {
+                        Text(
+                            if (y.waitingS >= 3600) stringResource(R.string.route_year_wait, hours(y.movingS), hours(y.waitingS)) else stringResource(R.string.route_year, hours(y.movingS)),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
                 }
-            }
-            // Of all its trips, whatever the filter shows.
-            full?.let { r ->
-                leave?.let { l -> item(key = "leave") { LeaveCard(l, tomorrow = false, onClick = null) } }
-                trial?.let { t -> item(key = "trial") { TrialCard(t, r, onClick = null) } }
-            }
-            item(key = "filters") { FilterBar(state, places) }
-            data?.let { d ->
-                item(key = "map") {
-                    TripsMapCard(d.drawn, drawnPlaces(listOf(route.from, route.to).distinct(), strong = route.from.id), onPlace = { nav.open(Detail.PlaceD(it)) }, onLine = {
-                        // Its own route is this screen: the line stands for its latest trip.
-                        nav.open(Detail.TripD(it.trip.id))
-                    })
+                // Of all its trips, whatever the filter shows.
+                full?.let { r ->
+                    leave?.let { l -> item(key = "leave") { LeaveCard(l, tomorrow = false, onClick = null) } }
+                    trial?.let { t -> item(key = "trial") { TrialCard(t, r, onClick = null) } }
                 }
-                item(key = "chart") { ChartCard(state, d, places, nav) }
-            }
-            if (route.variants.isNotEmpty()) item {
-                Verdict(route.variants, route.comparisons) {
-                    // A way travelled too few times to judge, next to one well known.
-                    val few = full?.variants?.filter { it.timed.size < Trials.TARGET }?.maxByOrNull { it.timed.size }
-                    if (few != null && full.variants.any { it.timed.size >= Trials.TARGET }) TryButton(full, trying, few.mode, variantKey = few.key, name = variantName(few))
+                item(key = "filters") { FilterBar(state, places) }
+                data?.let { d ->
+                    item(key = "map") {
+                        TripsMapCard(d.view, d.drawn, drawnPlaces(listOf(route.from, route.to).distinct(), strong = route.from.id), onPlace = { nav.open(Detail.PlaceD(it)) }, onLine = {
+                            // Its own route is this screen: the line stands for its latest trip.
+                            nav.open(Detail.TripD(it.trip.id))
+                        })
+                    }
+                    item(key = "chart") { ChartCard(state, d, places, nav) }
                 }
+                if (route.variants.isNotEmpty()) item {
+                    Verdict(route.variants, route.comparisons) {
+                        // A way travelled too few times to judge, next to one well known.
+                        val few = full?.variants?.filter { it.timed.size < Trials.TARGET }?.maxByOrNull { it.timed.size }
+                        if (few != null && full.variants.any { it.timed.size >= Trials.TARGET }) TryButton(full, trying, few.mode, variantKey = few.key, name = variantName(few))
+                    }
+                }
+                val axisMax = route.variants.mapNotNull { it.stats?.maxS }.maxOrNull() ?: 0
+                val axisMin = route.variants.mapNotNull { it.stats?.minS }.minOrNull() ?: 0
+                items(route.variants, key = { it.key }) { v -> VariantCard(v, axisMin, axisMax) { renaming = v } }
+                items(analysis.insights.filter { it.where == Insight.Where.ROUTE && routeKeyOf(it) == route.key }, key = { it.id }) { InsightCard(it, nav) }
+                item { MapCompareCard(route, analysis.map[route.key], trying) }
+                item { TransitCompareCard(route, analysis.transit[route.key], trying) }
+                data?.let { exploreTrips(state, it, places, nav) }
+                item { Spacer(Modifier.height(Spacing.xl)) }
             }
-            val axisMax = route.variants.mapNotNull { it.stats?.maxS }.maxOrNull() ?: 0
-            val axisMin = route.variants.mapNotNull { it.stats?.minS }.minOrNull() ?: 0
-            items(route.variants, key = { it.key }) { v -> VariantCard(v, axisMin, axisMax) { renaming = v } }
-            items(analysis.insights.filter { it.where == Insight.Where.ROUTE && routeKeyOf(it) == route.key }, key = { it.id }) { InsightCard(it, nav) }
-            item { MapCompareCard(route, analysis.map[route.key], trying) }
-            item { TransitCompareCard(route, analysis.transit[route.key], trying) }
-            data?.let { exploreTrips(state, it, places, nav) }
-            item { Spacer(Modifier.height(Spacing.xl)) }
         }
+        renaming?.let { v -> RenameDialog(v, onDismiss = { renaming = null }) }
     }
-    renaming?.let { v -> RenameDialog(v, onDismiss = { renaming = null }) }
 }
 
 @Composable
