@@ -1,13 +1,13 @@
 {
-  "versionCode": 13,
-  "versionName": "0.1.12-alpha",
-  "tag": "v0.1.12-alpha",
-  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.12-alpha/hdyn.apk",
-  "assetId": 947921508,
-  "size": 2249987,
-  "sha256": "95b8e79e7fb6e2ce8dc7a8a462d3dc987457c1f8ad3167bfb1794b02b7012a7d",
+  "versionCode": 14,
+  "versionName": "0.1.13-alpha",
+  "tag": "v0.1.13-alpha",
+  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.13-alpha/hdyn.apk",
+  "assetId": 952317454,
+  "size": 2339907,
+  "sha256": "e249d1f1324c12d5fcc83da97e5d2ade09a25485bd7fa4bc5036132bd96e7dbc",
   "notes": {
-    "es": "Inicio te dice a qué hora salir para llegar a tiempo, según tus propios viajes. Los hallazgos ahora exigen pruebas de verdad y dicen cuántas horas al año ahorran. Puedes probar otra forma de ir 5 veces y HDYN te da el resultado. Cada ruta muestra lo que te cuesta al año. La copia guarda también los cambios de ajustes y pasos, y restaurarla conserva los trayectos posteriores. Copia y actualizaciones tienen pantalla propia en Ajustes.",
-    "en": "Home tells you when to leave to be there in time, from your own trips. Findings now need real proof and say how many hours a year they save. You can try another way 5 times and HDYN gives you the result. Each route shows what it costs you a year. The backup also picks up changes in settings and steps, and restoring it keeps later trips. Backup and updates have their own screens in Settings."
+    "es": "Nueva pestaña Explorar: todos tus viajes en el mapa y agrupados por ruta, medio, día de la semana, hora, época del año o mes, con filtros combinables y vistas que puedes guardar. Al abrir un lugar ves de dónde llegas, adónde vas y cuánto tardas; cada ruta tiene el mismo análisis. Lugares muestra primero los sitios que frecuentas sin nombre para que se lo pongas. Los mapas se mueven con dos dedos. La pestaña Trayectos se llama ahora Viajes.",
+    "en": "New Explore tab: all your trips on the map and grouped by route, way of travelling, day of the week, hour, time of year or month, with filters you can combine and views you can save. Open a place to see where you come from, where you go and how long it takes; every route has the same analysis. Places starts with the ones you go to often that have no name, so you can name them. Maps move with two fingers."
   }
 }
