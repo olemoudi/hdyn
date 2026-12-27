@@ -99,9 +99,9 @@ import kotlin.math.log2
 @Immutable
 data class DrawnLine(val points: List<GeoPoint>, val mode: Mode, val count: Int, val source: Explore.Line)
 
-/** [strong]: a place with a name, or the one the screen is about; the rest are hollow and give way to its label. */
+/** [strong]: a place with a name; the rest are hollow and give way to its label. [current]: the one the screen is about, in the accent colour and over the others. */
 @Immutable
-data class DrawnPlace(val id: String, val at: GeoPoint, val name: String, val strong: Boolean)
+data class DrawnPlace(val id: String, val at: GeoPoint, val name: String, val strong: Boolean, val current: Boolean = false)
 
 /** Lines ready to draw (decoded off the main thread) and what to frame. */
 @Immutable
@@ -119,8 +119,8 @@ data class DrawnTrips(val lines: List<DrawnLine>, val frame: List<GeoPoint>) {
 }
 
 @Composable
-fun drawnPlaces(places: List<Place>, strong: String? = null): List<DrawnPlace> =
-    places.map { DrawnPlace(it.id, GeoPoint(it.lat, it.lon), placeName(it), it.anchor || !it.name.isNullOrBlank() || it.id == strong) }
+fun drawnPlaces(places: List<Place>, current: String? = null): List<DrawnPlace> =
+    places.map { DrawnPlace(it.id, GeoPoint(it.lat, it.lon), placeName(it), it.anchor || !it.name.isNullOrBlank() || it.id == current, it.id == current) }
 
 /**
  * Trips and places together: on OpenStreetMap once the user opted in (pan, pinch, full screen, tap a place or a
@@ -221,6 +221,9 @@ fun MapConsentDialog(onDismiss: () -> Unit) {
 /** More trips, a wider line: 3 dp for one, up to 9. */
 private fun widthDp(count: Int): Float = (3f + 1.2f * log2(count.toFloat())).coerceAtMost(9f)
 
+/** Whose label gets the room: the screen's own place, then those with a name. */
+private val FIRST = compareByDescending<DrawnPlace> { it.current }.thenByDescending { it.strong }
+
 private fun shortName(n: String) = if (n.length > 22) n.take(21) + "…" else n
 
 /** Without map images: the same lines and places, to scale, fitted to the box. */
@@ -232,6 +235,8 @@ private fun TripsSketch(trips: DrawnTrips, places: List<DrawnPlace>, modifier: M
     val frame = trips.frame.ifEmpty { places.map { it.at } }
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelMedium.copy(color = ink)
+    val accent = MaterialTheme.colorScheme.primary
+    val currentStyle = MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.onPrimary)
     androidx.compose.foundation.Canvas(modifier.clipToBounds()) {
         if (frame.isEmpty()) return@Canvas
         val lat0 = frame[0].latitude; val lon0 = frame[0].longitude
@@ -249,17 +254,24 @@ private fun TripsSketch(trips: DrawnTrips, places: List<DrawnPlace>, modifier: M
             drawPath(path, modes.of(l.mode).copy(alpha = 0.8f), style = Stroke(widthDp(l.count).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         val taken = ArrayList<Rect>()
-        for (p in places.sortedByDescending { it.strong }) {
+        for (p in places.sortedWith(FIRST)) {
             val c = at(p.at)
-            val label = measurer.measure(shortName(p.name), style, maxLines = 1)
+            val label = measurer.measure(shortName(p.name), if (p.current) currentStyle else style, maxLines = 1)
             // To the right of its dot, or to the left when it would be cut.
-            val right = c.x + 10.dp.toPx()
-            val box = Rect(Offset(if (right + label.size.width <= size.width) right else c.x - 10.dp.toPx() - label.size.width, c.y - label.size.height / 2f), Size(label.size.width.toFloat(), label.size.height.toFloat()))
+            val gap = (if (p.current) 20 else 10).dp.toPx()
+            val right = c.x + gap
+            val box = Rect(Offset(if (right + label.size.width + 6.dp.toPx() <= size.width) right else c.x - gap - label.size.width, c.y - label.size.height / 2f), Size(label.size.width.toFloat(), label.size.height.toFloat()))
             if (taken.none { it.overlaps(box) }) {
-                taken += box
-                drawRoundRect(ground.copy(alpha = 0.8f), box.topLeft, box.size, CornerRadius(4.dp.toPx()))
+                val pill = if (p.current) box.inflate(6.dp.toPx()) else box
+                taken += pill
+                drawRoundRect(if (p.current) accent else ground.copy(alpha = 0.8f), pill.topLeft, pill.size, CornerRadius((if (p.current) 8 else 4).dp.toPx()))
                 drawText(label, topLeft = box.topLeft)
             }
+            if (p.current) {
+                drawCircle(ink, 11.dp.toPx(), c); drawCircle(accent, 8.dp.toPx(), c)
+                continue
+            }
+            if (places.any { it.current && (at(it.at) - c).getDistance() < 14.dp.toPx() }) continue // under the current one
             drawCircle(ground, 7.dp.toPx(), at(p.at))
             drawCircle(ink, if (p.strong) 5.dp.toPx() else 4.dp.toPx(), at(p.at), style = if (p.strong) androidx.compose.ui.graphics.drawscope.Fill else Stroke(2.dp.toPx()))
         }
@@ -279,7 +291,7 @@ private fun TripsMap(
     val lifecycleOwner = LocalLifecycleOwner.current
     val holder = remember(dark) {
         TripsHolder(
-            context, onExpand != null, dark, scheme.surfaceContainerHigh.toArgb(), scheme.outlineVariant.toArgb(), modes, scheme.onSurface.toArgb(), scheme.surface.toArgb(),
+            context, onExpand != null, dark, scheme.surfaceContainerHigh.toArgb(), scheme.outlineVariant.toArgb(), modes, scheme.onSurface.toArgb(), scheme.surface.toArgb(), scheme.primary.toArgb(), scheme.onPrimary.toArgb(),
             onPick = { pick(it) }, onExpand = { expand?.invoke() },
         )
     }
@@ -298,7 +310,7 @@ private fun TripsMap(
 }
 
 private class TripsHolder(
-    context: Context, private val embedded: Boolean, dark: Boolean, loading: Int, loadingLine: Int, private val modes: ModeColors, ink: Int, ground: Int,
+    context: Context, private val embedded: Boolean, dark: Boolean, loading: Int, loadingLine: Int, private val modes: ModeColors, ink: Int, ground: Int, accent: Int, onAccent: Int,
     private val onPick: (String?) -> Unit, private val onExpand: () -> Unit,
 ) {
     val map: MapView = OsmSetup.newMap(context, dark, loading, loadingLine)
@@ -306,7 +318,7 @@ private class TripsHolder(
         addView(map, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     }
     private val density = context.resources.displayMetrics.density
-    private val marks = Marks(ink, ground, density)
+    private val marks = Marks(ink, ground, accent, onAccent, density)
     private var lines = emptyList<Pair<Polyline, DrawnLine>>()
     private var shown: DrawnTrips? = null
     private var shownPlaces: List<DrawnPlace>? = null
@@ -367,20 +379,25 @@ private class TripsHolder(
     }
 
     /** Dots and names of the places over the lines, and the taps of both. */
-    private inner class Marks(ink: Int, ground: Int, private val density: Float) : Overlay() {
+    private inner class Marks(ink: Int, ground: Int, accent: Int, onAccent: Int, private val density: Float) : Overlay() {
         var places: List<DrawnPlace> = emptyList()
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; style = Paint.Style.FILL }
         private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; style = Paint.Style.STROKE; strokeWidth = 2 * density }
         private val base = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ground; style = Paint.Style.FILL }
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 13f, map.context.resources.displayMetrics); isFakeBoldText = true }
         private val halo = Paint(text).apply { color = ground; style = Paint.Style.STROKE; strokeWidth = 4 * density; strokeJoin = Paint.Join.ROUND }
+        private val accentFill = Paint(fill).apply { color = accent }
+        private val currentText = Paint(text).apply { color = onAccent; textSize = text.textSize * 15 / 13 }
         private val p = Point()
 
         override fun draw(c: Canvas, map: MapView, shadow: Boolean) {
             if (shadow) return
             val taken = ArrayList<RectF>()
-            // Named ones first: their labels win the room.
-            for (pl in places.sortedByDescending { it.strong }) {
+            val current = places.firstOrNull { it.current }
+            // Its label takes the room first; it is drawn last, over the rest.
+            val pill = current?.let { pillOf(it, map) }?.also { taken += it }
+            for (pl in places.sortedWith(FIRST)) {
+                if (pl.current) continue
                 map.projection.toPixels(pl.at, p)
                 val x = p.x.toFloat(); val y = p.y.toFloat()
                 c.drawCircle(x, y, 8 * density, base)
@@ -395,6 +412,22 @@ private class TripsHolder(
                 c.drawText(name, left, y + 5 * density, halo)
                 c.drawText(name, left, y + 5 * density, text)
             }
+            if (current == null || pill == null) return
+            map.projection.toPixels(current.at, p)
+            c.drawCircle(p.x.toFloat(), p.y.toFloat(), 11 * density, fill)
+            c.drawCircle(p.x.toFloat(), p.y.toFloat(), 8 * density, accentFill)
+            c.drawRoundRect(pill, 8 * density, 8 * density, accentFill)
+            c.drawText(shortName(current.name), pill.left + 8 * density, pill.centerY() - (currentText.ascent() + currentText.descent()) / 2, currentText)
+        }
+
+        /** Beside the dot, on the side with room, as the other labels. */
+        private fun pillOf(pl: DrawnPlace, map: MapView): RectF {
+            map.projection.toPixels(pl.at, p)
+            val wide = currentText.measureText(shortName(pl.name)) + 16 * density
+            val half = (currentText.descent() - currentText.ascent()) / 2 + 4 * density
+            val right = p.x + 15 * density
+            val left = if (right + wide <= map.width - 64 * density) right else p.x - 15 * density - wide
+            return RectF(left, p.y - half, left + wide, p.y + half)
         }
 
         /** In a page the whole map is one target; what is on it is touched full screen. */

@@ -130,7 +130,7 @@ fun RouteDetailScreen(fromId: String, toId: String, nav: Nav) {
                 item(key = "filters") { FilterBar(state, places) }
                 data?.let { d ->
                     item(key = "map") {
-                        TripsMapCard(d.view, d.drawn, drawnPlaces(listOf(route.from, route.to).distinct(), strong = route.from.id), onPlace = { nav.open(Detail.PlaceD(it)) }, onLine = {
+                        TripsMapCard(d.view, d.drawn, drawnPlaces(listOf(route.from, route.to).distinct()).map { it.copy(strong = true) }, onPlace = { nav.open(Detail.PlaceD(it)) }, onLine = {
                             // Its own route is this screen: the line stands for its latest trip.
                             nav.open(Detail.TripD(it.trip.id))
                         })

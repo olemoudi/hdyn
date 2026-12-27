@@ -99,7 +99,7 @@ fun PlaceDetailScreen(id: String, nav: Nav) {
                     item(key = "map") {
                         val ends = remember(d) { d.explored.trips.flatMap { listOf(it.fromPlace, it.toPlace) }.toSet() + id }
                         TripsMapCard(
-                            d.view, d.drawn, drawnPlaces(places.values.filter { it.id in ends && (it.id == id || !it.ignored && Places.isKnown(it)) }, strong = id),
+                            d.view, d.drawn, drawnPlaces(places.values.filter { it.id in ends && (it.id == id || !it.ignored && Places.isKnown(it)) }, current = id),
                             onPlace = { if (it != id) nav.open(Detail.PlaceD(it)) }, onLine = { nav.open(lineTarget(it)) },
                         )
                     }
