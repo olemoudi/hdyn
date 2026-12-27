@@ -1,13 +1,13 @@
 {
-  "versionCode": 16,
-  "versionName": "0.1.15-alpha",
-  "tag": "v0.1.15-alpha",
-  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.15-alpha/hdyn.apk",
-  "assetId": 952998196,
-  "size": 2408010,
-  "sha256": "87df2f4b0b0008878e2f2b4e25c90925a3620c8136bc5e5ee7a078ee0ec92a0b",
+  "versionCode": 17,
+  "versionName": "0.1.16-alpha",
+  "tag": "v0.1.16-alpha",
+  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.16-alpha/hdyn.apk",
+  "assetId": 953149239,
+  "size": 2408106,
+  "sha256": "e3d7b1d4df8c665a19aefea4caa74da04bd1e806452c32bb0d7ad1755e8228b5",
   "notes": {
-    "es": "Los viajes ya no se pierden si Android cierra la app o el móvil se llena justo al llegar, ni si el reloj cambia. Las actualizaciones esperan a que termine el viaje. Ajustes tiene Almacenamiento: cuánto ocupan la app, lo aprendido, los mapas y las copias, y qué puedes borrar. El fichero de aprendizaje y las copias ocupan entre un 20 y un 30 % menos. Una copia casi vacía ya no sustituye a las buenas. Puedes deshacer una restauración y leer aquí las novedades de cada versión. Inicio avisa si algo impide registrar o copiar.",
-    "en": "Trips are no longer lost if Android closes the app or the phone fills up just as you arrive, nor if the clock changes. Updates wait for the trip to end. Settings has Storage: what the app, what it has learnt, maps and backups take, and what you can delete. The learning file and the backups are 20 to 30 % smaller. An almost empty backup no longer replaces the good ones. You can undo a restore and read each version's notes here. Home tells you if something stops recording or backups."
+    "es": "En el mapa de un lugar, ese lugar destaca sobre los demás: punto más grande y su nombre en color.",
+    "en": "On a place's map, that place stands out from the rest: a bigger dot and its name in colour."
   }
 }
