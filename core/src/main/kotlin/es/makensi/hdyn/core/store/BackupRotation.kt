@@ -16,14 +16,18 @@ import java.time.temporal.ChronoUnit
 object BackupRotation {
     enum class Slot(val label: String) { DAILY("daily"), WEEKLY("weekly"), MONTHLY("monthly") }
 
-    data class Asset(val id: Long, val name: String)
-    data class Snapshot(val id: Long, val slot: Slot, val date: LocalDate)
+    data class Asset(val id: Long, val name: String, val bytes: Long = 0)
+    data class Snapshot(val id: Long, val slot: Slot, val date: LocalDate, val bytes: Long = 0)
 
     sealed interface Op {
         data class Delete(val id: Long) : Op
         data class Rename(val id: Long, val name: String) : Op
     }
 
+    /** Under this there is little to lose. */
+    const val SMALL_BYTES = 10_000L
+    /** Thinning old tracks takes off a third at most, over months. */
+    const val MIN_SHARE = 0.4
     const val WEEK_DAYS = 7L
     const val MONTH_DAYS = 30L
     private val NAME = Regex("""hdyn-(daily|weekly|monthly)-(\d{4}-\d{2}-\d{2})\.hdyn""")
@@ -35,7 +39,16 @@ object BackupRotation {
         val m = NAME.matchEntire(a.name) ?: return null
         val slot = Slot.entries.first { it.label == m.groupValues[1] }
         val date = runCatching { LocalDate.parse(m.groupValues[2]) }.getOrNull() ?: return null
-        return Snapshot(a.id, slot, date)
+        return Snapshot(a.id, slot, date, a.bytes)
+    }
+
+    /**
+     * A backup of [bytes] would take the place of much bigger ones: a phone that lost its data, or a new one not yet
+     * restored. Left alone, the rotation would replace every good backup in about five weeks.
+     */
+    fun wouldLose(assets: List<Asset>, bytes: Long): Boolean {
+        val biggest = snapshots(assets).maxOfOrNull { it.bytes } ?: return false
+        return biggest > SMALL_BYTES && bytes < biggest * MIN_SHARE
     }
 
     /** The snapshots to offer for a restore, newest first within daily, weekly, monthly. */

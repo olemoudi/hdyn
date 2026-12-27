@@ -180,6 +180,7 @@ sealed class GitHubError(message: String, cause: Throwable? = null) : Exception(
     class RateLimited(val resetAtMs: Long) : GitHubError("GitHub rate limit; resumes at $resetAtMs")
     class Auth(val status: Int) : GitHubError("Token rejected ($status)")
     class RepoMissing : GitHubError("Repository not found (or the token cannot see it)")
+    class WouldLose : GitHubError("Much smaller than the backups there")
     class Conflict : GitHubError("The file changed while writing it")
     class Server(val status: Int) : GitHubError("GitHub unavailable ($status)")
     class Http(val status: Int, what: String) : GitHubError("GitHub API error $status: $what")

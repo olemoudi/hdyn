@@ -1,5 +1,7 @@
 package es.makensi.hdyn.tracking
 
+import es.makensi.hdyn.core.detect.TripDetector
+import es.makensi.hdyn.util.runCatchingCancellable
 import android.content.Context
 import es.makensi.hdyn.core.detect.DetectorEvent
 import es.makensi.hdyn.core.detect.DetectorState
@@ -37,7 +39,7 @@ class Tracker(
     private val stateFile = File(ctx.filesDir, "detector.json")
     val journal = FileJournal(File(ctx.filesDir, "journal.jsonl"))
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
-    private val engine = Engine(journal, ZoneId.systemDefault()) { stops.lookup() }
+    private val engine = Engine(journal, { ZoneId.systemDefault() }) { stops.lookup() }
 
     private val _state = MutableStateFlow(load())
     val state: StateFlow<DetectorState> = _state
@@ -59,6 +61,11 @@ class Tracker(
     private fun load(): DetectorState = runCatching {
         if (stateFile.exists()) json.decodeFromString(DetectorState.serializer(), stateFile.readText()) else DetectorState()
     }.getOrElse { DiagLog.w("Tracker", "detector state unreadable, starting fresh"); DetectorState() }
+
+    init {
+        // Left by a process that died right after saving a trip: raw positions do not outlive it.
+        if (_state.value.phase != Phase.MOVING) journal.clear()
+    }
 
     private fun save(s: DetectorState) {
         _state.value = s
@@ -84,8 +91,18 @@ class Tracker(
 
     suspend fun onFixes(fixes: List<Fix>, source: String) = mutex.withLock {
         if (settings.value.trackingPaused || fixes.isEmpty()) return@withLock
+        // A failure (a full disk) leaves state and journal as they were: the next fix tries the same arrival again.
+        runCatchingCancellable { take(fixes, source) }.onFailure { DiagLog.e("Tracker", "fixes via $source not processed", it) }
+    }
+
+    private suspend fun take(fixes: List<Fix>, source: String) {
         knowledge.ensureLoaded()
         var s = _state.value
+        val now = System.currentTimeMillis()
+        if (fixes.any { kotlin.math.abs(now - it.t) < TripDetector.CLOCK_SLACK_MS }) {
+            val healed = TripDetector.clockPutBack(s, now)
+            if (healed !== s) { DiagLog.w("Tracker", "the clock was put back: detector re-dated"); s = healed; save(s) }
+        }
         val before = s.phase
         for (f in fixes.sortedBy { it.t }) {
             // Stops only matter where the vehicle halts: asking all along a motorway fetched 110 tiles in one drive.
@@ -97,6 +114,7 @@ class Tracker(
                 knowledge.update { k }
             }
             s = out.state
+            if (out.trip != null) { save(s); journal.clear() } // in this order: dying in between repeats a trip, never loses it
             react(out.events, out.trip, source)
         }
         save(s)
@@ -125,12 +143,17 @@ class Tracker(
     }
 
     suspend fun onTick(now: Long) = mutex.withLock {
+        runCatchingCancellable { tick(now) }.onFailure { DiagLog.e("Tracker", "tick not processed", it) }
+    }
+
+    private suspend fun tick(now: Long) {
         knowledge.ensureLoaded()
         val out = engine.onTick(_state.value, knowledge.value, now)
-        if (out.events.isEmpty()) return@withLock
+        if (out.events.isEmpty()) return
         if (out.knowledge !== knowledge.value) { val k = out.knowledge; knowledge.update { k } }
-        react(out.events, out.trip, "tick")
         save(out.state)
+        if (out.trip != null) journal.clear()
+        react(out.events, out.trip, "tick")
     }
 
     /** The quiet checks ended without a departure: counted for the walking back-off. */

@@ -3,7 +3,8 @@ package es.makensi.hdyn.transit
 import es.makensi.hdyn.core.detect.StopLookup
 import es.makensi.hdyn.core.transit.StopTile
 import es.makensi.hdyn.core.transit.Stops
-import es.makensi.hdyn.data.writeTextDurably
+import es.makensi.hdyn.core.store.KnowledgeCodec
+import es.makensi.hdyn.data.writeDurably
 import es.makensi.hdyn.diag.DiagLog
 import es.makensi.hdyn.net.await
 import es.makensi.hdyn.util.runCatchingCancellable
@@ -43,11 +44,16 @@ class StopsRepo(
         synchronized(this) {
             if (loaded) return
             runCatching {
-                if (file.exists()) json.decodeFromString(ListSerializer(StopTile.serializer()), file.readText()).forEach { tiles[it.key] = it }
+                if (file.exists()) json.decodeFromString(ListSerializer(StopTile.serializer()), readTiles()).forEach { tiles[it.key] = it }
             }.onFailure { DiagLog.w("Stops", "tile cache unreadable: ${it.javaClass.simpleName}") }
             loaded = true
         }
     }
+
+    /** Gzipped since 0.1.15 (a third of the size); plain JSON before. */
+    private fun readTiles(): String = file.readBytes().let { b -> String(if (b.size > 1 && b[0] == 0x1f.toByte() && b[1] == 0x8b.toByte()) KnowledgeCodec.gunzip(b) else b) }
+
+    fun sizeBytes(): Long = file.length()
 
     fun lookup(): StopLookup {
         ensureLoaded()
@@ -91,7 +97,7 @@ class StopsRepo(
             // Bounded for good: past MAX_TILES the tiles with fewest stops go first (countryside crossed once), so a
             // long drive does not push out the city the user lives in.
             if (tiles.size > MAX_TILES) tiles.values.filter { it.key != key }.sortedWith(compareBy({ it.coords.size / 40 }, { it.fetchedAt })).take(tiles.size - MAX_TILES).forEach { tiles.remove(it.key) }
-            writeLock.withLock { writeTextDurably(file, json.encodeToString(ListSerializer(StopTile.serializer()), tiles.values.toList())) }
+            writeLock.withLock { writeDurably(file) { it.write(KnowledgeCodec.gzip(json.encodeToString(ListSerializer(StopTile.serializer()), tiles.values.toList()).toByteArray())) } }
             DiagLog.i("Stops", "tile fetched stops=${tile.coords.size / 2} in ${System.currentTimeMillis() - started} ms")
         }.onFailure {
             failedAt[key] = System.currentTimeMillis()

@@ -10,6 +10,7 @@ import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
+import org.osmdroid.tileprovider.modules.SqlTileWriter
 import org.osmdroid.views.MapView
 import java.io.File
 
@@ -19,15 +20,40 @@ import java.io.File
  * dark scheme. Only created once the user opted in to map tiles.
  */
 object OsmSetup {
-    fun newMap(context: Context, dark: Boolean, loadingColor: Int, loadingLineColor: Int): MapView {
+    /** Above this the cache starts afresh when the process does. */
+    private const val CACHE_BYTES = 40L * 1024 * 1024
+    private var checked = false
+
+    fun cacheDir(context: Context) = File(context.cacheDir, "osmdroid")
+    fun cacheBytes(context: Context): Long = cacheDir(context).walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+
+    /** Deletes the map images. Their database stays open for the life of the process, so it is closed first. */
+    fun clearCache(context: Context) {
+        configure(context)
+        runCatching { SqlTileWriter().refreshDb() }
+        cacheDir(context).deleteRecursively()
+        File(cacheDir(context), "tiles").mkdirs()
+    }
+
+    private fun configure(context: Context) {
         Configuration.getInstance().apply {
             userAgentValue = Http.USER_AGENT
-            osmdroidBasePath = File(context.cacheDir, "osmdroid")
+            osmdroidBasePath = cacheDir(context)
             osmdroidTileCache = File(osmdroidBasePath, "tiles")
-            // osmdroid's default keeps up to ~600 MB of tiles; HDYN needs a few MB.
-            tileFileSystemCacheMaxBytes = 40L * 1024 * 1024
-            tileFileSystemCacheTrimBytes = 30L * 1024 * 1024
+            // osmdroid's default keeps up to ~600 MB. Its trimming deletes rows but never shrinks the file, so once at the
+            // limit it would throw tiles away on every download: a last resort, with [CACHE_BYTES] below it.
+            tileFileSystemCacheMaxBytes = CACHE_BYTES * 3 / 2
+            tileFileSystemCacheTrimBytes = CACHE_BYTES
         }
+        if (!checked) {
+            checked = true // before the first map opens the database
+            if (cacheBytes(context) > CACHE_BYTES) cacheDir(context).deleteRecursively()
+            File(cacheDir(context), "tiles").mkdirs()
+        }
+    }
+
+    fun newMap(context: Context, dark: Boolean, loadingColor: Int, loadingLineColor: Int): MapView {
+        configure(context)
         return MapView(context).apply {
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)

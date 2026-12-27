@@ -36,14 +36,14 @@ class StepsStore(private val ctx: Context, private val file: File) {
     private val _flow = MutableStateFlow(toDays(saved))
     val flow: StateFlow<Map<LocalDate, Long>> = _flow
 
-    private fun load(): Saved = runCatching { if (file.exists()) json.decodeFromString(Saved.serializer(), file.readText()) else Saved() }
-        .getOrElse { DiagLog.w("Steps", "unreadable steps file replaced: ${it.javaClass.simpleName}"); Saved() }
+    private fun load(): Saved = runCatching { if (file.exists()) json.decodeFromString(Saved.serializer(), String(readPatiently(file))) else Saved() }
+        .getOrElse { setAside(file); DiagLog.w("Steps", "unreadable steps kept aside: ${it.javaClass.simpleName}"); Saved() }
 
     private fun toDays(s: Saved) = s.days.mapNotNull { (d, n) -> runCatching { LocalDate.parse(d) to n }.getOrNull() }.toMap()
 
     private fun save(s: Saved) {
-        saved = s
         writeTextDurably(file, json.encodeToString(Saved.serializer(), s))
+        saved = s
         _flow.value = toDays(s)
     }
 
@@ -61,10 +61,16 @@ class StepsStore(private val ctx: Context, private val file: File) {
             Steps.spread(prev.atMs, now, delta, ZoneId.systemDefault()).forEach { (d, n) -> days[d.toString()] = (days[d.toString()] ?: 0) + n }
         }
         val cutoff = LocalDate.now().minusYears(KEEP_YEARS).toString()
-        withContext(Dispatchers.IO) { save(Saved(days.filterKeys { it >= cutoff }, now, counter, boot)) }
+        // Not saved (a full disk): the next reading counts from the same one, so no step is lost.
+        try { withContext(Dispatchers.IO) { save(Saved(days.filterKeys { it >= cutoff }, now, counter, boot)) } } catch (e: java.io.IOException) {
+            DiagLog.w("Steps", "not saved: ${e.javaClass.simpleName}")
+            return@withLock
+        }
         if (prev == null) DiagLog.i("Steps", "first reading: counting from now ($why)")
         else if (next.bootCount != prev.bootCount) DiagLog.i("Steps", "reboot seen: +$delta since boot ($why)")
     }
+
+    fun sizeBytes(): Long = file.length()
 
     /** All days, as the backup carries them. */
     fun forBackup(): Map<String, Long> = saved.days

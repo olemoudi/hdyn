@@ -14,7 +14,8 @@ import java.io.File
 /**
  * The one file of what HDYN has learnt (`knowledge.hdyn`, gzipped JSON). Every change goes
  * through [update]: serialised, written durably, then published. A file that cannot be read
- * is kept aside (`knowledge.bad-<time>`), never overwritten, and the app starts empty.
+ * is kept aside (`knowledge.bad-<time>`), never overwritten, and the app starts empty. Only bytes that do not decode
+ * count: a read that fails is tried again and then thrown, with nothing touched (one bad read must not hide years).
  */
 class KnowledgeRepo(private val dir: File) {
     private val file = File(dir, "knowledge.hdyn")
@@ -34,7 +35,8 @@ class KnowledgeRepo(private val dir: File) {
         if (loaded) return
         val k = withContext(Dispatchers.IO) {
             if (!file.exists()) return@withContext Knowledge()
-            runCatching { KnowledgeCodec.decode(file.readBytes()) }.getOrElse {
+            val bytes = readPatiently(file)
+            try { KnowledgeCodec.decode(bytes) } catch (it: Exception) {
                 val aside = File(dir, "knowledge.bad-${System.currentTimeMillis()}")
                 file.renameTo(aside)
                 DiagLog.e("Knowledge", "unreadable knowledge kept aside as ${aside.name}", it)
@@ -68,6 +70,18 @@ class KnowledgeRepo(private val dir: File) {
         _flow.value = k
         loaded = true
     }
+
+    private val beforeRestore = File(dir, "knowledge.before-restore")
+    val canUndoRestore: Boolean get() = beforeRestore.exists()
+
+    /** Trips and places as they were before the last restore; what is here now takes their place aside, so it can be undone too. */
+    suspend fun undoRestore() {
+        val old = withContext(Dispatchers.IO) { KnowledgeCodec.decode(readPatiently(beforeRestore)) }
+        replace { old }
+    }
+
+    /** Whether a file that could not be read is waiting aside. */
+    fun hasUnreadable(): Boolean = dir.list().orEmpty().any { it.startsWith("knowledge.bad-") }
 
     fun sizeBytes(): Long = file.length()
 }

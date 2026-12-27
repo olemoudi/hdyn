@@ -37,6 +37,8 @@ object Updates {
     lateinit var http: OkHttpClient
         private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Something an install (it ends the process) must not cut: a trip being measured. Asked before installing unasked. */
+    @Volatile var busy: () -> Boolean = { false }
 
     fun init(app: Application, prefs: UpdatePrefs, source: ReleaseSource, http: OkHttpClient) {
         this.prefs = prefs
@@ -182,7 +184,7 @@ class Updater(private val context: Context) {
             return@withContext UpdateCheckOutcome.TRANSIENT_FAILURE
         }
         // Installing replaces the running app: never under the user's finger. It installs on the next onStop.
-        if (visible()) {
+        if (visible() || Updates.busy()) {
             UpdateCenter.report(UpdateUiState.ReadyToInstall(offer))
             return@withContext UpdateCheckOutcome.READY
         }
@@ -246,7 +248,7 @@ class Updater(private val context: Context) {
         if (!mutex.tryLock()) return@withContext false
         try {
             val f = File(context.cacheDir, APK_FILE)
-            if (!f.exists() || installPending()) return@withContext false
+            if (!f.exists() || installPending() || Updates.busy()) return@withContext false
             if (otherScreenOnTop()) {
                 DiagLog.i(TAG, "a screen this app opened is on top: install at the next trip to the background")
                 return@withContext false

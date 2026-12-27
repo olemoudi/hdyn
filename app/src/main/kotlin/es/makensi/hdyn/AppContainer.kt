@@ -1,5 +1,10 @@
 package es.makensi.hdyn
 
+import es.makensi.hdyn.diag.Cpu
+import es.makensi.hdyn.diag.Issue
+import es.makensi.hdyn.data.StorageUse
+import es.makensi.hdyn.data.Leftovers
+import kotlinx.coroutines.withContext
 import android.app.Application
 import android.content.Context
 import es.makensi.hdyn.backup.BackupManager
@@ -105,6 +110,8 @@ class AppContainer(val app: Application) {
     val sharedPoints = SharedPoints(scope)
     /** A route a notification asked to open, until the UI takes it. */
     val openRoute = MutableStateFlow<String?>(null)
+    /** The last long stretch without a position ([Issue.GAP]), from when to when, as found on opening the app. */
+    val gap = MutableStateFlow<Pair<Long, Long>?>(null)
     val zone: ZoneId get() = ZoneId.systemDefault()
 
     // Only the settings analysis reads: other settings writes (backup times, notified insights) must not redo it.
@@ -232,6 +239,8 @@ class AppContainer(val app: Application) {
         steps.sample("shown")
         if (settings.value.trackingPaused || !Permissions.canTrack(app)) return
         if (tracker.state.value.phase == Phase.MOVING) return
+        val now = System.currentTimeMillis()
+        tracker.state.value.lastFixAt?.let { if (now - it > Issue.GAP_MS) { gap.value = it to now; DiagLog.w("App", "no position for ${(now - it) / 3_600_000} h") } }
         val fix = OneShotFix.get(app, allowGps = true, maxCacheAgeMs = 2 * 60_000L)
         if (fix == null) DiagLog.i("App", "no position on opening") else tracker.onFixes(listOf(fix), "app-shown")
     }
@@ -335,6 +344,8 @@ class AppContainer(val app: Application) {
         if (after !== before) {
             DiagLog.i("Maintain", "compacted ${sizeBefore / 1024} KB → ${knowledge.sizeBytes() / 1024} KB places ${before.places.size}→${after.places.size}")
         }
+        val left = withContext(Dispatchers.IO) { Leftovers.sweep(app.filesDir, System.currentTimeMillis()) }
+        if (left > 0) DiagLog.i("Maintain", "leftover files deleted: $left")
         prefs.edit().putString("compactedOn", today).apply()
     }
 
@@ -367,6 +378,7 @@ class AppContainer(val app: Application) {
                 ", today ${BatteryCost.fmt(sum.todayPct)}% (estimated, unplugged only)",
             sum.phonePctPerDay?.let { "phone ${BatteryCost.fmt(it)}%/day off the charger (${sum.observedH.toInt()} h observed)" }
                 ?: "phone drain: under 6 h of unplugged samples yet",
+            Cpu.summary(),
             "level ${st.power} budget ${st.gpsBudgetMin} min; today gps ${today.gpsS / 60} min (+${ledger.gpsPluggedS() / 60} on charger) net ${today.netS / 60} min probes ${today.probes}" +
                 "; capacity ${ledger.capacityMah().toInt()} mAh ${if (ledger.capacityMeasured()) "measured" else "assumed"}" +
                 if (today.gpsS / 60 >= st.gpsBudgetMin) " — GPS BUDGET SPENT" else "",
@@ -378,6 +390,9 @@ class AppContainer(val app: Application) {
             "routes=${analysis.value.routes.size} insights=${analysis.value.insights.groupingBy { it.id.substringBefore(':') }.eachCount()} dismissed=${st.dismissedInsights.size}",
             "trials=${k.trials.groupingBy { it.outcome?.name ?: "going on" }.eachCount()} arrival times set=${st.arriveBy.size}",
             "last trips: " + k.trips.takeLast(5).joinToString { "${it.id.takeLast(6)} ${it.durationS / 60}m ${it.mode} doubt=${it.startUncertaintyS}s" },
+            withContext(Dispatchers.IO) { StorageUse.of(this@AppContainer) }.let { u ->
+                "storage KB total=${u.total / 1024} app=${u.app / 1024} knowledge=${u.knowledge / 1024} steps=${u.steps / 1024} maps=${u.maps / 1024} transport=${u.transport / 1024} log=${u.log / 1024} aside=${u.aside / 1024} rest=${u.rest / 1024}; last backup=${st.lastBackupBytes / 1024} on GitHub=${st.remoteBytes / 1024} in ${st.remoteCopies}"
+            },
             "transit stops opt-in=${st.transitStops} tiles=${stops.tileCount()}",
             "map tiles opt-in=${st.mapTiles}",
             "compare with map opt-in=${st.compareWithMap} answers=${roads.flow.value.groupingBy { it.status }.eachCount()} stored=${roads.sizeBytes() / 1024} KB" +

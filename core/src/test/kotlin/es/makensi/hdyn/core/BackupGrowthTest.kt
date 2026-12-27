@@ -1,5 +1,6 @@
 package es.makensi.hdyn.core
 
+import es.makensi.hdyn.core.store.DegreesSerializer
 import es.makensi.hdyn.core.crypto.BackupCrypto
 import es.makensi.hdyn.core.geo.Simplify
 import es.makensi.hdyn.core.geo.TrackCodec
@@ -26,6 +27,8 @@ import kotlin.math.sin
 
 /** The backup over the years, for someone who moves a lot, and that nothing in it is lost on the way back. */
 class BackupGrowthTest {
+    private fun r5(v: Double) = DegreesSerializer.round(v)
+
     private val zone = Made.zone
     /** Past every stage of [Retention]: from the fifth on, each year adds the same. */
     private val YEARS = 6
@@ -44,15 +47,15 @@ class BackupGrowthTest {
             lat += cos(heading) * 50 / 111_320; lon += sin(heading) * 50 / 85_000
         }
         Trip(
-            "t$start", start, start + 1_400_000, startUncertaintyS = r.nextInt(120), fromLat = pts.first().lat, fromLon = pts.first().lon, toLat = lat, toLon = lon,
+            "t$start", start, start + 1_400_000, startUncertaintyS = r.nextInt(120), fromLat = r5(pts.first().lat), fromLon = r5(pts.first().lon), toLat = r5(lat), toLon = r5(lon),
             fromPlace = "p${r.nextInt(300)}", toPlace = "p${r.nextInt(300)}", distanceM = 7_000 + r.nextInt(900), track = TrackCodec.encode(Simplify.douglasPeucker(pts, 12.0)),
             legs = (0 until 5).map { Leg(if (it % 2 == 0) Mode.WALK else Mode.TRANSIT, it * 280, it * 280 + 280, 900 + r.nextInt(900), r.nextInt(60)) }, mode = Mode.TRANSIT,
-            reasons = listOf(Reason.WAITED_BEFORE_VEHICLE, Reason.TRANSFER), stops = listOf(Stop(lat, lon, 300, 200, true)),
+            reasons = listOf(Reason.WAITED_BEFORE_VEHICLE, Reason.TRANSFER), stops = listOf(Stop(r5(lat), r5(lon), 300, 200, true)),
         )
     }
 
     private val places = (0 until 300).map { i ->
-        Place("p$i", 40.4 + i / 3000.0, -3.7, visits = 5 + i, stayMinutes = 1000L * i, lastSeen = 1, anchor = true, name = "Sitio $i", hourOfWeek = List(168) { (it * i) % 977 })
+        Place("p$i", r5(40.4 + i / 3000.0), -3.7, visits = 5 + i, stayMinutes = 1000L * i, lastSeen = 1, anchor = true, name = "Sitio $i", hourOfWeek = List(168) { (it * i) % 977 })
     }
 
     @Test

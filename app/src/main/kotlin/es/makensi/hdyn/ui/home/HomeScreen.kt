@@ -113,6 +113,7 @@ fun HomeScreen(nav: Nav) {
             }
         }
         item { SetupCard() }
+        item { IssueCard(nav) }
         item { StatusCard() }
         leave?.let { l -> item(key = "leave") { LeaveCard(l, l.day != LocalDate.now()) { nav.open(Detail.RouteD(l.route.from.id, l.route.to.id)) } } }
         items(trying, key = { "trial" + it.first.id }) { (t, r) -> TrialCard(t, r) { nav.open(Detail.RouteD(r.from.id, r.to.id)) } }

@@ -30,7 +30,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /** Why a backup or restore did not happen, in words the UI can show. */
-enum class BackupProblem { NOT_CONFIGURED, NO_TOKEN, NO_PASSPHRASE, WRONG_PASSPHRASE, NOT_A_BACKUP, NOT_FOUND, NETWORK, REFUSED, TOKEN_REJECTED, TOKEN_READ_ONLY, REPO_NOT_SEEN }
+enum class BackupProblem { NOT_CONFIGURED, NO_TOKEN, NO_PASSPHRASE, WRONG_PASSPHRASE, NOT_A_BACKUP, NOT_FOUND, NETWORK, REFUSED, TOKEN_REJECTED, TOKEN_READ_ONLY, REPO_NOT_SEEN, MUCH_SMALLER }
 
 class BackupException(val problem: BackupProblem, cause: Throwable? = null) : Exception(problem.name, cause)
 
@@ -55,6 +55,7 @@ class BackupManager(
         is GitHubError.Network, is GitHubError.Timeout, is GitHubError.Server, is GitHubError.RateLimited -> BackupProblem.NETWORK
         is GitHubError.Auth -> if (e.status == 401) BackupProblem.TOKEN_REJECTED else BackupProblem.TOKEN_READ_ONLY
         is GitHubError.RepoMissing -> BackupProblem.REPO_NOT_SEEN
+        is GitHubError.WouldLose -> BackupProblem.MUCH_SMALLER
         else -> BackupProblem.REFUSED
     }
 
@@ -75,7 +76,7 @@ class BackupManager(
     suspend fun sealed(passphrase: String): ByteArray = withContext(Dispatchers.Default) { BackupCrypto.seal(payload().encode(), passphrase) }
 
     /**
-     * [manual]: back up even if nothing changed since the last one. The whole knowledge in one sealed file, kept
+     * [manual]: back up even if nothing changed since the last one, or if what is there is much bigger. The whole knowledge in one sealed file, kept
      * as a release asset with ~1-week and ~1-month older ones and nothing else ([BackupRotation]), so the
      * repository never grows. The first time, the file of the old format (0.1.0–0.1.2) is removed.
      */
@@ -89,11 +90,11 @@ class BackupManager(
         val h = withContext(Dispatchers.Default) { hash(payload.copy(createdAt = 0, appVersion = "").encode()) }
         if (!manual && h == s.lastBackupHash) { DiagLog.i("Backup", "unchanged: skipped"); return@runCatchingCancellable }
         val bytes = withContext(Dispatchers.Default) { BackupCrypto.seal(payload.encode(), pass) }
-        remote.putRotated(s.backupRepo, bytes, LocalDate.now()).getOrElse { throw BackupException(problemOf(it), it) }
+        val kept = remote.putRotated(s.backupRepo, bytes, LocalDate.now(), mayShrink = manual).getOrElse { throw BackupException(problemOf(it), it) }
         val cleaned = s.oldFormatCleaned || remote.deleteFiles(
             s.backupRepo, listOf(s.backupPath) + s.archiveHashes.keys.mapNotNull { it.toIntOrNull()?.let { y -> archivePath(s.backupPath, y) } },
         ).isSuccess
-        settings.update { it.copy(lastBackupAt = System.currentTimeMillis(), lastBackupHash = h, lastBackupError = null, oldFormatCleaned = cleaned) }
+        settings.update { it.copy(lastBackupAt = System.currentTimeMillis(), lastBackupHash = h, lastBackupError = null, lastBackupBytes = bytes.size.toLong(), remoteBytes = kept.sumOf { b -> b.bytes }, remoteCopies = kept.size, oldFormatCleaned = cleaned) }
         DiagLog.i("Backup", "uploaded ${bytes.size} B manual=$manual")
     }.onFailure { e ->
         val problem = (e as? BackupException)?.problem ?: BackupProblem.NETWORK
@@ -160,7 +161,7 @@ class BackupManager(
             payload.settings?.let { e ->
                 runCatching { settings.decode(e) }.getOrNull()?.let { restored ->
                     // Keep this phone's own bookkeeping and the backup target it already uses.
-                    settings.update { cur -> restored.copy(trackingPaused = cur.trackingPaused, backupRepo = cur.backupRepo.ifBlank { restored.backupRepo }, introDone = cur.introDone, lastBackupAt = cur.lastBackupAt, lastBackupHash = "", lastBackupError = null) }
+                    settings.update { cur -> restored.copy(trackingPaused = cur.trackingPaused, backupRepo = cur.backupRepo.ifBlank { restored.backupRepo }, introDone = cur.introDone, hiddenIssues = cur.hiddenIssues, lastBackupAt = cur.lastBackupAt, lastBackupHash = "", lastBackupError = null, lastBackupBytes = cur.lastBackupBytes, remoteBytes = cur.remoteBytes, remoteCopies = cur.remoteCopies) }
                 }
             }
             val now = knowledge.value

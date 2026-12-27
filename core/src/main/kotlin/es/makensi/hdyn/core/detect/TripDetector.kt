@@ -97,6 +97,7 @@ object TripDetector {
      * geofence to notice the departure, minutes later; a STILL in between clears the hint anyway.
      */
     const val HINT_MAX_AGE_MS = 60 * 60_000L
+    const val CLOCK_SLACK_MS = 2 * 60_000L
     private const val WALK_MPS = 1.4
     /** The fastest a departure can be assumed to have travelled when dating it (motorway). */
     private const val FAST_MPS = 30.0
@@ -129,6 +130,20 @@ object TripDetector {
             Phase.STAYING -> staying(state, fix)
             Phase.MOVING -> moving(state, fix, knownPlaceAt)
         }
+    }
+
+    /**
+     * The phone's clock ran ahead and was put right: what was dated in that future would make every later fix look
+     * stale until the hour came round. Call with a [now] that a fresh fix agrees with.
+     */
+    fun clockPutBack(s: DetectorState, now: Long): DetectorState {
+        if ((s.lastFixAt ?: 0) <= now + CLOCK_SLACK_MS) return s
+        // A trip timed by two clocks has no duration worth keeping.
+        if (s.phase == Phase.MOVING) return DetectorState()
+        return s.copy(
+            lastFixAt = now, motionHintAt = null, lastActivity = null,
+            stay = s.stay?.let { it.copy(since = min(it.since, now), lastSeen = min(it.lastSeen, now)) },
+        )
     }
 
     /** Called by the app's watchdog: ends a trip whose fixes stopped coming. */

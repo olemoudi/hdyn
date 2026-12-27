@@ -56,4 +56,15 @@ internal fun writeDurably(f: File, write: (OutputStream) -> Unit) {
     }
 }
 
+/** The bytes of [f]; a read that fails is tried twice more before it is thrown. */
+internal fun readPatiently(f: File): ByteArray {
+    repeat(2) {
+        try { return f.readBytes() } catch (e: IOException) { Thread.sleep(200) }
+    }
+    return f.readBytes()
+}
+
+/** A file that cannot be read is worth keeping until someone looks: one per file, the latest. */
+internal fun setAside(f: File) { if (f.exists()) f.renameTo(File(f.parentFile, "${f.name}.unreadable")) }
+
 internal fun writeTextDurably(f: File, text: String) = writeDurably(f) { it.write(text.toByteArray(Charsets.UTF_8)) }

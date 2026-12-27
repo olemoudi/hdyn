@@ -21,6 +21,8 @@ object KnowledgeOps {
      */
     fun addTrip(k0: Knowledge, raw: Trip, zone: ZoneId, countStay: Boolean = true): Knowledge {
         var k = k0
+        // The process died between saving a trip and saving that it had ended: the same trip comes again.
+        if (k.trips.any { it.id == raw.id || (raw.start >= it.start && raw.end <= it.end) }) return k
         val prev = k.trips.maxByOrNull { it.end }
         if (prev != null && shouldMerge(k, prev, raw)) return addTrip(unlinkArrival(k, prev).let { it.copy(trips = it.trips - prev) }, merge(prev, raw), zone, countStay = false)
 

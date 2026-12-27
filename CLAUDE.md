@@ -31,8 +31,8 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
   `crypto/BackupCrypto`, `transit/` (Stops; timetables, journey planner, advice), `roads/` (street graph, router, map advice), `demo/Simulator` (synthetic weeks through the real Engine:
   end-to-end tests and the debug build's demo data).
 - `:app` — `tracking/` (Tracker, TrackingService, QuietCheck, Fences, ActivityWatch, WatchdogWorker, BatteryLedger),
-  `data/` (SettingsStore, KnowledgeRepo, SecretsStore/SecretBox, Durable), `backup/` (BackupManager →
-  GitHub contents API), `transit/` (StopsRepo, TimetablesRepo), `roads/RoadsRepo`, `diag/`, `update/`, `ui/`. Manual DI in `AppContainer`.
+  `data/` (SettingsStore, KnowledgeRepo, SecretsStore/SecretBox, Durable, Leftovers, StorageUse), `backup/` (BackupManager →
+  GitHub contents API), `transit/` (StopsRepo, TimetablesRepo), `roads/RoadsRepo`, `diag/` (log, report, Issue = Home's problem card), `update/`, `ui/`. Manual DI in `AppContainer`.
 - `docs/architecture.md` — how tracking, detection, classification and analysis work and why (read before
   touching `detect/` or `tracking/`); `docs/releases.md`; `docs/diagnostics.md`.
 

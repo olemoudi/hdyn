@@ -1,5 +1,7 @@
 package es.makensi.hdyn
 
+import es.makensi.hdyn.diag.Cpu
+import es.makensi.hdyn.core.detect.Phase
 import android.app.Application
 import android.os.Build
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -34,12 +36,13 @@ class HdynApp : Application() {
                 DiagLog.i("App", "shown")
                 container.scope.launch { container.onAppShown() }
             }
-            override fun onStop(owner: LifecycleOwner) = DiagLog.i("App", "hidden")
+            override fun onStop(owner: LifecycleOwner) = DiagLog.i("App", "hidden, ${Cpu.since()}")
         })
         Updates.init(
             this, SharedPrefsUpdatePrefs(this, UpdateChannel.ALPHA),
             PrivateRepoSource(Http.client, token = { secrets.githubToken() }, repo = Distribution.REPO), Http.client,
         )
+        Updates.busy = { container.tracker.state.value.phase == Phase.MOVING }
         TripNotifications.channels(this)
         container.scheduleBackground()
         container.scope.launch {

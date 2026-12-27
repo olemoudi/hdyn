@@ -43,7 +43,7 @@ private class FakeGitHub : Dispatcher() {
                 MockResponse().setResponseCode(201).setBody("""{"id":$id,"name":"$name"}""")
             }
             request.method == "GET" && r == "/releases/1/assets" ->
-                MockResponse().setBody(assets.entries.joinToString(",", "[", "]") { """{"id":${it.key},"name":"${it.value.first}"}""" })
+                MockResponse().setBody(assets.entries.joinToString(",", "[", "]") { """{"id":${it.key},"name":"${it.value.first}","size":${it.value.second.size}}""" })
             request.method == "PATCH" && r.startsWith("/releases/assets/") -> {
                 val id = r.substringAfterLast('/').toLong()
                 val name = Regex(""""name":"([^"]+)"""").find(request.body.readUtf8())!!.groupValues[1]
@@ -102,5 +102,19 @@ class BackupReleasesTest {
     @Test
     fun `no release yet means no backups, not an error`() = runBlocking {
         assertEquals(emptyList<BackupRotation.Snapshot>(), remote().snapshots("me/b").getOrThrow())
+    }
+
+    @Test
+    fun `an almost empty phone does not replace good backups by itself`() = runBlocking {
+        val start = LocalDate.of(2026, 12, 21)
+        val good = ByteArray(50_000)
+        for (d in 0 until 10) assertTrue(remote().putRotated("me/b", good, start.plusDays(d.toLong())).isSuccess)
+        val before = gh.assets.values.map { it.first }
+        val r = remote().putRotated("me/b", ByteArray(2_000), start.plusDays(10))
+        assertTrue(r.exceptionOrNull() is GitHubError.WouldLose)
+        assertEquals(before, gh.assets.values.map { it.first }, "nothing uploaded, renamed or deleted")
+        assertTrue(remote().putRotated("me/b", ByteArray(35_000), start.plusDays(10)).isSuccess, "thinning is no loss")
+        val kept = remote().putRotated("me/b", ByteArray(2_000), start.plusDays(11), mayShrink = true).getOrThrow()
+        assertEquals(2_000L, kept.first().bytes, "the user asked for it")
     }
 }

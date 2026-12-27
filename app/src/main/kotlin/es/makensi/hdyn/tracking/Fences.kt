@@ -71,7 +71,7 @@ object Fences {
     /** The watchdog's re-arm: at most every 6 h, or when the last attempt failed. */
     fun rearmIfStale(ctx: Context) {
         val p = prefs(ctx)
-        if (p.getString("error", null) == null && System.currentTimeMillis() - p.getLong("at", 0) < 6 * 3_600_000L) return
+        if (p.getString("error", null) == null && System.currentTimeMillis() - p.getLong("at", 0) in 0 until 6 * 3_600_000L) return
         rearm(ctx)
     }
 

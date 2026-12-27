@@ -32,13 +32,17 @@ class BackupRemote(
     /**
      * Uploads today's backup next to the others and rotates them ([BackupRotation]: today, ~1 week, ~1 month;
      * the rest deleted). The new file goes up under a temporary name first, so a failure halfway never
-     * leaves the repository without a backup. Returns the snapshots kept.
+     * leaves the repository without a backup. Returns the snapshots kept. Unless [mayShrink], much bigger backups are not
+     * replaced ([BackupRotation.wouldLose]).
      */
-    suspend fun putRotated(repo: String, bytes: ByteArray, today: LocalDate): Result<List<BackupRotation.Snapshot>> = runCatchingCancellable {
+    suspend fun putRotated(repo: String, bytes: ByteArray, today: LocalDate, mayShrink: Boolean = false): Result<List<BackupRotation.Snapshot>> = runCatchingCancellable {
         val gh = releases(repo)
         val release = gh.ensureRelease()
-        val uploaded = gh.upload(release, BackupRotation.uploadName(System.currentTimeMillis()), bytes)
-        val assets = gh.assets(release)
+        val before = gh.assets(release)
+        if (!mayShrink && BackupRotation.wouldLose(before, bytes.size.toLong())) throw GitHubError.WouldLose()
+        val name = BackupRotation.uploadName(System.currentTimeMillis())
+        val uploaded = gh.upload(release, name, bytes)
+        val assets = before + BackupRotation.Asset(uploaded, name, bytes.size.toLong())
         val ops = BackupRotation.plan(assets, uploaded, today)
         for (op in ops) when (op) {
             is BackupRotation.Op.Delete -> gh.delete(op.id)

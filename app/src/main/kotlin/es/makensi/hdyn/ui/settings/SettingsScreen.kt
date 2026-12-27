@@ -53,7 +53,6 @@ import es.makensi.hdyn.ui.Detail
 import es.makensi.hdyn.ui.Nav
 import es.makensi.hdyn.ui.components.ConfirmDialog
 import es.makensi.hdyn.ui.components.HCard
-import es.makensi.hdyn.ui.components.InfoRow
 import es.makensi.hdyn.ui.components.SectionTitle
 import es.makensi.hdyn.ui.components.batteryPct
 import es.makensi.hdyn.ui.components.SwitchRow
@@ -133,7 +132,7 @@ fun SettingsScreen(nav: Nav) {
             SwitchRow(stringResource(R.string.set_map_switch), stringResource(R.string.set_map_sub), s.mapTiles) { v ->
                 scope.launch {
                     c.settings.update { it.copy(mapTiles = v) }
-                    if (!v) withContext(Dispatchers.IO) { java.io.File(ctx.cacheDir, "osmdroid").deleteRecursively() }
+                    if (!v) withContext(Dispatchers.IO) { es.makensi.hdyn.ui.map.OsmSetup.clearCache(ctx) }
                 }
             }
         }
@@ -159,6 +158,7 @@ fun SettingsScreen(nav: Nav) {
                 backupProblemText(s.lastBackupError) ?: if (s.lastBackupAt > 0) stringResource(R.string.backup_last, shortDate(s.lastBackupAt), clock(s.lastBackupAt)) else stringResource(R.string.backup_never),
                 alert = s.lastBackupError != null,
             ) { nav.open(Detail.Backup) }
+            NavRow(stringResource(R.string.sto_title), stringResource(R.string.sto_row_hint)) { nav.open(Detail.Storage) }
             val (updates, blocked) = updatesSummary()
             NavRow(stringResource(R.string.update_title), updates, alert = blocked) { nav.open(Detail.Updates) }
             NavRow(stringResource(R.string.diag_title), stringResource(R.string.diag_row_hint)) { nav.open(Detail.Diagnostics) }
@@ -174,7 +174,7 @@ fun SettingsScreen(nav: Nav) {
 
         SectionTitle(stringResource(R.string.set_about))
         HCard {
-            InfoRow(stringResource(R.string.set_version), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            NavRow(stringResource(R.string.news_title), stringResource(R.string.set_version) + " ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") { nav.open(Detail.News) }
             Text(stringResource(R.string.set_privacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

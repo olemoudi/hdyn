@@ -100,7 +100,7 @@ class GitHubReleases(
     suspend fun assets(releaseId: Long): List<BackupRotation.Asset> {
         val r = ok(call("GET", api("/repos/$repo/releases/$releaseId/assets?per_page=100")), "GET assets")
         return parse(r, "assets").jsonArray.map { a ->
-            BackupRotation.Asset(idOf(a, "asset"), a.jsonObject["name"]?.jsonPrimitive?.contentOrNull ?: "")
+            BackupRotation.Asset(idOf(a, "asset"), a.jsonObject["name"]?.jsonPrimitive?.contentOrNull ?: "", a.jsonObject["size"]?.jsonPrimitive?.longOrNull ?: 0)
         }
     }
 

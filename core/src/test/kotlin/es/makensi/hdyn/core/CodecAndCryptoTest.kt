@@ -4,6 +4,7 @@ import es.makensi.hdyn.core.crypto.BackupCrypto
 import es.makensi.hdyn.core.crypto.NotABackupException
 import es.makensi.hdyn.core.crypto.WrongPassphraseException
 import es.makensi.hdyn.core.demo.Simulator
+import es.makensi.hdyn.core.geo.Geo
 import es.makensi.hdyn.core.model.Knowledge
 import es.makensi.hdyn.core.store.BackupPayload
 import es.makensi.hdyn.core.store.KnowledgeCodec
@@ -17,15 +18,26 @@ import java.time.ZoneId
 
 class CodecAndCryptoTest {
     private val zone = ZoneId.of("Europe/Madrid")
-    private val knowledge: Knowledge by lazy {
+    private val measured: Knowledge by lazy {
         val (inputs, _) = Simulator.generate(LocalDate.of(2026, 3, 2), 28, zone)
         Simulator.run(inputs, zone).first
     }
+    private val knowledge: Knowledge by lazy { KnowledgeCodec.decode(KnowledgeCodec.encode(measured)) }
 
     @Test
     fun `knowledge round-trips through the file format`() {
         val back = KnowledgeCodec.decode(KnowledgeCodec.encode(knowledge))
         assertEquals(knowledge, back)
+    }
+
+    @Test
+    fun `positions are kept to a metre and no finer`() {
+        for ((a, b) in measured.trips.zip(knowledge.trips)) {
+            assertTrue(Geo.distanceM(a.fromLat, a.fromLon, b.fromLat, b.fromLon) < 1 && Geo.distanceM(a.toLat, a.toLon, b.toLat, b.toLon) < 1)
+        }
+        val json = KnowledgeCodec.json.encodeToString(Knowledge.serializer(), measured)
+        assertFalse(Regex("""\.\d{6}""").containsMatchIn(json), "noise decimals")
+        assertEquals(measured.trips.size, knowledge.trips.size)
     }
 
     @Test

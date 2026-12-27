@@ -32,7 +32,7 @@ object PassiveWatch {
         if (!Permissions.canTrack(ctx)) return
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val boot = android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
-        if (!force && p.getInt("boot", -2) == boot && System.currentTimeMillis() - p.getLong("at", 0) < RESEND_MS) return
+        if (!force && p.getInt("boot", -2) == boot && System.currentTimeMillis() - p.getLong("at", 0) in 0 until RESEND_MS) return
         val req = LocationRequest.Builder(Priority.PRIORITY_PASSIVE, INTERVAL_MS)
             .setMinUpdateIntervalMillis(INTERVAL_MS / 2)
             .setMaxUpdateDelayMillis(MAX_DELAY_MS)

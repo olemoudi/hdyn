@@ -101,7 +101,7 @@ class ActiveTest {
     @Test fun `a run survives being saved, corrected and joined`() {
         val t = trip(1200 to 3.0, says = listOf(5 to Activity.RUNNING))
         val k = es.makensi.hdyn.core.model.Knowledge(trips = listOf(t))
-        assertEquals(k, KnowledgeCodec.decode(KnowledgeCodec.encode(k)))
+        assertEquals(k.trips.map { it.run }, KnowledgeCodec.decode(KnowledgeCodec.encode(k)).trips.map { it.run })
         val earlier = KnowledgeOps.withStart(t, t.start - 60_000, 0, estimated = false, byUser = true)
         assertEquals(t.run!!.distanceM, earlier.run!!.distanceM)
         assertEquals(t.run!!.fromS + 60, earlier.run!!.fromS)

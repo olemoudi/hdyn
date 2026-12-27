@@ -66,6 +66,8 @@ sealed interface Detail {
     data class RouteD(val from: String, val to: String) : Detail { override val key get() = "route:$from>$to" }
     data object Diagnostics : Detail { override val key get() = "diagnostics" }
     data object Backup : Detail { override val key get() = "backup" }
+    data object Storage : Detail { override val key get() = "storage" }
+    data object News : Detail { override val key get() = "news" }
     data object Updates : Detail { override val key get() = "updates" }
     data class PlaceD(val id: String) : Detail { override val key get() = "place:$id" }
     data object Settings : Detail { override val key get() = "settings" }
@@ -77,7 +79,7 @@ private fun detailOf(key: String): Detail? = when (key.substringBefore(':')) {
     "trip" -> Detail.TripD(key.substringAfter(':'))
     "place" -> Detail.PlaceD(key.substringAfter(':'))
     "route" -> key.substringAfter(':').split('>').takeIf { it.size == 2 }?.let { (a, b) -> Detail.RouteD(a, b) }
-    else -> listOf(Detail.Diagnostics, Detail.Backup, Detail.Updates, Detail.Settings, Detail.Steps).firstOrNull { it.key == key }
+    else -> listOf(Detail.Diagnostics, Detail.Backup, Detail.Updates, Detail.Storage, Detail.News, Detail.Settings, Detail.Steps).firstOrNull { it.key == key }
 }
 
 class Nav(tabs: List<Tab> = listOf(Tab.HOME), details: List<Detail> = emptyList()) {
@@ -164,6 +166,8 @@ fun HdynRoot() {
                     Detail.Steps -> es.makensi.hdyn.ui.steps.StepsScreen(onBack = nav::back)
                     is Detail.PlaceD -> es.makensi.hdyn.ui.places.PlaceDetailScreen(target.id, nav)
                     Detail.Backup -> es.makensi.hdyn.ui.settings.BackupScreen(onBack = nav::back)
+                    Detail.Storage -> es.makensi.hdyn.ui.settings.StorageScreen(onBack = nav::back)
+                    Detail.News -> es.makensi.hdyn.ui.settings.ChangelogScreen(onBack = nav::back)
                     Detail.Updates -> es.makensi.hdyn.ui.settings.UpdatesScreen(onBack = nav::back)
                     Detail.Diagnostics -> es.makensi.hdyn.ui.settings.DiagnosticsRoute(onBack = nav::back)
                 } } } }

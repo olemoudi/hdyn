@@ -1,5 +1,6 @@
 package es.makensi.hdyn.tracking
 
+import es.makensi.hdyn.update.Updater
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -31,7 +32,10 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         val fix = OneShotFix.get(applicationContext)
         if (fix != null) c.tracker.onFixes(listOf(fix), "watchdog") else DiagLog.i("Watchdog", "no position")
         c.tracker.onTick(System.currentTimeMillis())
-        if (c.tracker.state.value.phase != Phase.MOVING) c.maintain() // at rest only: never compete with a trip
+        if (c.tracker.state.value.phase != Phase.MOVING) { // at rest only: never compete with a trip
+            c.maintain()
+            Updater(applicationContext).installIfReady() // one that waited for the trip to end
+        }
         c.tellNewInsight()
         if (c.tracker.state.value.phase == Phase.MOVING && !TrackingService.running) {
             DiagLog.i("Watchdog", "moving without the service: starting it")

@@ -65,6 +65,9 @@ fun BackupSection() {
     var ask by remember { mutableStateOf<Ask?>(null) }
     var pendingFile by remember { mutableStateOf<ByteArray?>(null) }
     var confirmRestore by remember { mutableStateOf<Pair<Ask, String>?>(null) }
+    var confirmUndo by remember { mutableStateOf(false) }
+    val canUndo = remember(busy) { c.knowledge.canUndoRestore }
+    val undone = stringResource(R.string.backup_undone)
     val hasToken = !c.secrets.githubToken().isNullOrBlank()
     val hasPass = !c.secrets.backupPassphrase().isNullOrBlank()
 
@@ -173,6 +176,7 @@ fun BackupSection() {
             OutlinedButton(enabled = !busy, onClick = { ask = Ask.EXPORT }) { Text(stringResource(R.string.backup_export)) }
             OutlinedButton(enabled = !busy, onClick = { openDoc.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.backup_import)) }
         }
+        if (canUndo) OutlinedButton(enabled = !busy, onClick = { confirmUndo = true }) { Text(stringResource(R.string.backup_undo)) }
         message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
     }
 
@@ -211,7 +215,7 @@ fun BackupSection() {
                         )
                         val day = snap.date.format(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM))
                         TextButton(onClick = { chosen = snap; snapshots = null; ask = Ask.RESTORE_GITHUB }, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.backup_pick_item, slot, day), modifier = Modifier.fillMaxWidth())
+                            Text(stringResource(R.string.backup_pick_item, slot, day) + if (snap.bytes > 0) " · " + fileSize(snap.bytes) else "", modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -220,6 +224,18 @@ fun BackupSection() {
             dismissButton = { TextButton(onClick = { snapshots = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    if (confirmUndo) ConfirmDialog(
+        stringResource(R.string.backup_undo), stringResource(R.string.backup_undo_body), stringResource(R.string.backup_undo),
+        onConfirm = {
+            busy = true
+            scope.launch {
+                val r = c.scope.async { es.makensi.hdyn.util.runCatchingCancellable { c.knowledge.undoRestore() } }.await()
+                message = if (r.isSuccess) undone else problemText.getValue(BackupProblem.NOT_A_BACKUP)
+                busy = false
+            }
+        },
+        onDismiss = { confirmUndo = false },
+    )
     confirmRestore?.let { (what, pass) ->
         ConfirmDialog(
             stringResource(R.string.backup_restore_title), stringResource(R.string.backup_restore_body), stringResource(R.string.backup_restore_go),
@@ -263,6 +279,7 @@ private fun problemTexts(): Map<BackupProblem, String> = mapOf(
     BackupProblem.TOKEN_REJECTED to stringResource(R.string.bp_token_rejected),
     BackupProblem.TOKEN_READ_ONLY to stringResource(R.string.bp_token_read_only),
     BackupProblem.REPO_NOT_SEEN to stringResource(R.string.bp_repo_not_seen),
+    BackupProblem.MUCH_SMALLER to stringResource(R.string.bp_much_smaller),
 )
 
 @Composable

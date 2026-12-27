@@ -47,6 +47,19 @@ other apps' fixes, PRIORITY_PASSIVE, batched ≤ 10 min, no radio of HDYN's) kee
 confirm the stay; departures are still noticed by the geofence and activity transitions (a location broadcast
 may not start the service in the background).
 
+### No trip lost, none doubled, never blind (0.1.15 review)
+- **A trip leaves the journal only once it is on disk**: knowledge, then detector state, then `journal.clear()`. A process killed or a
+  full disk in between repeats the arrival at the next fix; `KnowledgeOps.addTrip` ignores a trip it already has. (Before, the
+  journal went first: dying there lost the trip.) `Tracker` logs a failure and goes on; it never throws into the service.
+- **A clock that ran ahead and was put right** (`TripDetector.clockPutBack`): everything dated in that future is brought back, or
+  each later fix would look stale until the hour came round. Same for the re-registration ages (`in 0 until …`).
+- **No fix at all since the trip began** counts as dark too (a trip that starts in the metro searched by GPS to the end).
+- **An update never installs during a trip** (`Updates.busy`): it waits for the watchdog at rest or the next check.
+- The zone is read at each trip, not once per process (a flight).
+- **`diag/Issue`**: one card on Home for what only the user can fix, the worst first: damaged file, full phone, "Restricted"
+  battery, backup failing > 3 days, Android's unused-app restrictions (they take the permissions of an app nobody opens, and
+  HDYN is one not to open), and > 24 h without a position. Never notified (quiet).
+
 ## Legs and modes (`TripBuilder`)
 Intervals between fixes → still / walk / bike / vehicle by speed (net of accuracy) and the activity
 reported at that moment; gaps > 90 s at > 4 m/s are a vehicle underground. Blips < 1 min are absorbed; still
@@ -233,10 +246,23 @@ list would come back empty and lose its scroll) and each map's camera (`MapState
   read-only token looked fine and then failed with 403 every night. Restore lets the user pick one. The old format (0.1.0–0.1.2: a file in the repo, plus
   `BackupSplit` yearly archives) is still restorable and is deleted after the first release-asset backup.
 - Map and timetable answers ≤ 40 routes each; streets and timetables deleted after each comparison.
-- Caches: transit stops ≤ 120 tiles (refetched after a year), map tiles ≤ 40 MB, diagnostic log 2×256 KB,
+- **Leftovers** (`data/Leftovers`, daily): half-written `.part` files > 1 h old, all but the newest `knowledge.bad-*`,
+  `knowledge.before-restore` after 30 days. An unreadable steps or settings file is set aside as `.unreadable`, one of each.
+  Only bytes that do not decode are "unreadable": a read that fails is retried, then thrown with nothing touched.
+- **Seen by the user** (Settings → Storage, `data/StorageUse`): Android's own total for the app, its parts, the yearly pace, the
+  last backup and all those on GitHub; map images and copies set aside can be deleted there.
+- Map images: osmdroid trims rows but never shrinks its file, so above 40 MB the cache is deleted when the process starts, and
+  its database is closed before deleting (`OsmSetup.clearCache`).
+- Caches: transit stops ≤ 120 tiles (gzipped, refetched after a year), map tiles ≤ 40 MB, diagnostic log 2×256 KB,
   battery ledger 14 days, notified insight ids ≤ 300.
 
 ## Backup: size and what comes back
+- **Only what is needed** (0.1.15): positions written with 5 decimals (`DegreesSerializer`, ~1 m; the 15 of a Double are noise that does not
+  compress, ~30 % of the file) and gzip at its best level. Older files shrink at their next write.
+- **Never a good backup lost to an empty phone** (`BackupRotation.wouldLose`): an automatic backup under 40 % of the biggest one kept is
+  refused (`MUCH_SMALLER`) — a damaged file or a new phone not yet restored would replace all three in five weeks. "Back up now" overrides.
+- **Undo** (`KnowledgeRepo.undoRestore`): trips and places as before the last restore, for 30 days, and undoable itself.
+- **Phone to phone** (`data_extraction_rules.xml`, Android 12+): the system's own transfer carries `knowledge.hdyn` and `steps.json`; no cloud.
 - **Size**: `BackupGrowthTest` makes 8 trips a day of ~7 km for years with daily steps and 300 places: ~0.8 MB the first
   year, ~0.3–0.6 MB each one after (tracks thin with age). GitHub holds three copies at most. The owner's real file was
   10 KB after its first five days.

@@ -1,5 +1,6 @@
 package es.makensi.hdyn.data
 
+import java.io.IOException
 import es.makensi.hdyn.diag.DiagLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +42,10 @@ data class Settings(
     val lastBackupAt: Long = 0,
     val lastBackupHash: String = "",
     val lastBackupError: String? = null,
+    /** Size of the last backup, and of all those kept on GitHub after it. */
+    val lastBackupBytes: Long = 0,
+    val remoteBytes: Long = 0,
+    val remoteCopies: Int = 0,
     /** Years uploaded as separate archives by the old format (0.1.1–0.1.2), to clean them up. */
     val archiveHashes: Map<String, String> = emptyMap(),
     /** The old one-file backup was removed from the repository after the first release-asset backup. */
@@ -67,6 +72,8 @@ data class Settings(
     val stepGoal: Int = 8_000,
     /** Gives the length of a step, and with it the metres walked. */
     val heightCm: Int = es.makensi.hdyn.core.activity.Active.DEFAULT_HEIGHT_CM,
+    /** Home's problem cards the user put away, by [es.makensi.hdyn.diag.Issue] name. */
+    val hiddenIssues: Set<String> = emptySet(),
 ) {
     /** Minutes of GPS a day (unplugged) before the service falls back to Wi-Fi/cell positions. */
     val gpsBudgetMin: Int get() = power.gpsBudgetMin
@@ -74,7 +81,8 @@ data class Settings(
     /** What a backup carries: no device state, no backup bookkeeping. */
     fun forBackup() = copy(
         trackingPaused = false, lastBackupAt = 0, lastBackupHash = "", lastBackupError = null, introDone = false,
-        archiveHashes = emptyMap(), oldFormatCleaned = false, lastInsightNotifyDay = "",
+        lastBackupBytes = 0, remoteBytes = 0, remoteCopies = 0,
+        archiveHashes = emptyMap(), oldFormatCleaned = false, lastInsightNotifyDay = "", hiddenIssues = emptySet(),
     )
 }
 
@@ -86,16 +94,21 @@ class SettingsStore(private val file: File) {
     val value: Settings get() = _flow.value
 
     private fun load(): Settings = runCatching {
-        if (file.exists()) json.decodeFromString(Settings.serializer(), file.readText()) else Settings()
+        if (file.exists()) json.decodeFromString(Settings.serializer(), String(readPatiently(file))) else Settings()
     }.getOrElse {
-        DiagLog.w("Settings", "unreadable settings replaced by defaults: ${it.javaClass.simpleName}")
+        setAside(file)
+        DiagLog.w("Settings", "unreadable settings kept aside, defaults used: ${it.javaClass.simpleName}")
         Settings()
     }
 
     suspend fun update(f: (Settings) -> Settings) = mutex.withLock {
         val next = f(_flow.value)
         if (next == _flow.value) return@withLock
-        writeTextDurably(file, json.encodeToString(Settings.serializer(), next))
+        // A full disk: nothing changes and Home says why ([StorageProblems]); thrown, it crashed the screen that asked.
+        try { writeTextDurably(file, json.encodeToString(Settings.serializer(), next)) } catch (e: IOException) {
+            DiagLog.e("Settings", "not saved", e)
+            return@withLock
+        }
         _flow.value = next
     }
 

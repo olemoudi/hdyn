@@ -1,5 +1,24 @@
 import java.util.Properties
 
+/** Every release's notes (`release-notes/<versionName>.json`) as one asset, `changelog.json`: Settings → What's new. */
+abstract class ChangelogAsset : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val notes: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val out: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        val files = notes.get().asFile.listFiles { f -> f.isFile && f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }
+        val body = files.joinToString(",\n") { f -> "\"" + f.name.removeSuffix(".json") + "\": " + f.readText(Charsets.UTF_8).trim() }
+        val dir = out.get().asFile
+        dir.mkdirs()
+        File(dir, "changelog.json").writeText("{\n$body\n}\n", Charsets.UTF_8)
+    }
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -27,8 +46,8 @@ android {
         applicationId = "es.makensi.hdyn"
         minSdk = 29
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.1.14-alpha"
+        versionCode = 16
+        versionName = "0.1.15-alpha"
         resourceConfigurations += listOf("en", "es")
         val sha = git("rev-parse", "--short=10", "HEAD").ifEmpty { "unknown" }
         val dirty = if (git("status", "--porcelain").isNotEmpty()) "+dirty" else ""
@@ -100,3 +119,10 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach { useJUnitPlatform() }
+
+val changelogAsset = tasks.register<ChangelogAsset>("changelogAsset") {
+    notes.set(rootProject.layout.projectDirectory.dir("release-notes"))
+}
+androidComponents {
+    onVariants { v -> v.sources.assets?.addGeneratedSourceDirectory(changelogAsset, ChangelogAsset::out) }
+}

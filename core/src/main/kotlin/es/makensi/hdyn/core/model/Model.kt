@@ -1,5 +1,6 @@
 package es.makensi.hdyn.core.model
 
+import es.makensi.hdyn.core.store.DegreesSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -78,8 +79,8 @@ enum class Reason {
  */
 @Serializable
 data class Stop(
-    val lat: Double,
-    val lon: Double,
+    @Serializable(with = DegreesSerializer::class) val lat: Double,
+    @Serializable(with = DegreesSerializer::class) val lon: Double,
     /** Seconds since the trip's start. */
     val atS: Int,
     val durationS: Int,
@@ -111,10 +112,10 @@ data class Trip(
     val end: Long,
     /** How sure the start is: the phone may have noticed the departure late (seconds). */
     val startUncertaintyS: Int = 0,
-    val fromLat: Double,
-    val fromLon: Double,
-    val toLat: Double,
-    val toLon: Double,
+    @Serializable(with = DegreesSerializer::class) val fromLat: Double,
+    @Serializable(with = DegreesSerializer::class) val fromLon: Double,
+    @Serializable(with = DegreesSerializer::class) val toLat: Double,
+    @Serializable(with = DegreesSerializer::class) val toLon: Double,
     val fromPlace: String? = null,
     val toPlace: String? = null,
     val distanceM: Int,
@@ -162,8 +163,8 @@ enum class PlaceKind {
 @Serializable
 data class Place(
     val id: String,
-    val lat: Double,
-    val lon: Double,
+    @Serializable(with = DegreesSerializer::class) val lat: Double,
+    @Serializable(with = DegreesSerializer::class) val lon: Double,
     val radiusM: Int = 120,
     val name: String? = null,
     val kind: PlaceKind = PlaceKind.OTHER,

@@ -126,8 +126,10 @@ class TrackingService : LifecycleService() {
             tracker.onTick(now)
             val phase = tracker.state.value.phase
             if (phase != Phase.MOVING && now - startedAt > 2 * 60_000) { finish("not-moving"); return }
-            if (!dark && lastFixAt > 0 && now - lastFixAt > DARK_MS) {
-                dark = true; request(); DiagLog.i("Service", "no fix for ${(now - lastFixAt) / 1000}s: Wi-Fi/cell only")
+            // Counted from the start when none has come yet: a trip that begins in the metro must not search all along.
+            val since = maxOf(lastFixAt, startedAt)
+            if (!dark && now - since > DARK_MS) {
+                dark = true; request(); DiagLog.i("Service", "no fix for ${(now - since) / 1000}s: Wi-Fi/cell only")
             }
             if (gpsAllowed() != allowed) { request(); if (allowed) DiagLog.i("Service", "GPS again (charger)") }
             if (now - startedAt > MAX_RUN_MS) { DiagLog.w("Service", "ran ${MAX_RUN_MS / 3_600_000} h: giving up"); finish("max-run"); return }
@@ -160,6 +162,7 @@ class TrackingService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        account(System.currentTimeMillis()) // stopped by Android: the minutes since the last tick were spent too
         fused.removeLocationUpdates(callback)
         running = false
         super.onDestroy()
@@ -170,7 +173,7 @@ class TrackingService : LifecycleService() {
 
     companion object {
         const val DARK_MS = 3 * 60_000L
-        const val MAX_RUN_MS = 6 * 3_600_000L
+        const val MAX_RUN_MS = es.makensi.hdyn.core.detect.TripDetector.MAX_TRIP_MS + 3_600_000L // the detector ends the trip first
         private const val EXTRA_WHY = "why"
         private const val ACTION_TRACK = "es.makensi.hdyn.TRACK"
         private const val ACTION_STOP = "es.makensi.hdyn.STOP_TRACKING"

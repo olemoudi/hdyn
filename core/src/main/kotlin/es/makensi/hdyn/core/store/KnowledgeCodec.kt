@@ -4,6 +4,7 @@ import es.makensi.hdyn.core.model.Knowledge
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.util.zip.Deflater
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -28,7 +29,10 @@ object KnowledgeCodec {
         return k
     }
 
-    fun gzip(b: ByteArray): ByteArray = ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(b) } }.toByteArray()
+    /** As tight as gzip gets: written once a trip, copied to GitHub every day. */
+    fun gzip(b: ByteArray): ByteArray = ByteArrayOutputStream().also { o ->
+        object : GZIPOutputStream(o) { init { def.setLevel(Deflater.BEST_COMPRESSION) } }.use { it.write(b) }
+    }.toByteArray()
 
     fun gunzip(b: ByteArray): ByteArray = GZIPInputStream(ByteArrayInputStream(b)).use { it.readBytes() }
 }

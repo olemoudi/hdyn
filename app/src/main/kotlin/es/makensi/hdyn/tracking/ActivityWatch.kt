@@ -36,7 +36,7 @@ object ActivityWatch {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val boot = android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
         val at = p.getLong("at", 0)
-        if (!force && p.getInt("boot", -2) == boot && System.currentTimeMillis() - at < RESEND_MS) return
+        if (!force && p.getInt("boot", -2) == boot && System.currentTimeMillis() - at in 0 until RESEND_MS) return
         val kinds = listOf(DetectedActivity.WALKING, DetectedActivity.RUNNING, DetectedActivity.ON_BICYCLE, DetectedActivity.IN_VEHICLE, DetectedActivity.STILL)
         val transitions = kinds.map {
             ActivityTransition.Builder().setActivityType(it).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_ENTER).build()

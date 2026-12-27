@@ -69,6 +69,13 @@ object Retention {
         return t.copy(track = TrackCodec.encode(Simplify.douglasPeucker(pts, TOLERANCE_M[level])), detail = level)
     }
 
+    /** What a year of trips has taken so far in a file of [bytes]; null while there is under a month to judge by. */
+    fun bytesPerYear(k: Knowledge, bytes: Long): Long? {
+        val first = k.trips.minOfOrNull { it.start } ?: return null
+        val days = (k.trips.maxOf { it.end } - first) / DAY
+        return if (days < 30) null else bytes * 365 / days
+    }
+
     fun placesToForget(places: List<Place>, now: Long): Set<String> {
         val learnt = places.filter { !it.anchor && !it.ignored }
         val stale = learnt.filter { !Places.isKnown(it) && now - it.lastSeen > FORGET_ONCE_SEEN_AFTER_DAYS * DAY }.map { it.id }.toMutableSet()

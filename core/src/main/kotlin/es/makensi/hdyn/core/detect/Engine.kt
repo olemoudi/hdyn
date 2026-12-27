@@ -14,6 +14,7 @@ interface Journal {
     fun append(a: ActivityEvent)
     fun fixes(): List<Fix>
     fun activities(): List<ActivityEvent>
+    /** On a departure or a cancelled trip by the engine; after a trip by its caller, once the trip is on disk. */
     fun clear()
 }
 
@@ -51,9 +52,11 @@ const val LOOP_MIN_PATH_M = 500.0
 
 class Engine(
     private val journal: Journal,
-    private val zone: ZoneId,
+    private val zone: () -> ZoneId,
     private val stops: () -> StopLookup = { StopLookup.NONE },
 ) {
+    constructor(journal: Journal, zone: ZoneId) : this(journal, { zone })
+
     fun onFix(s: DetectorState, k: Knowledge, fix: Fix): EngineOut {
         val wasMoving = s.phase == Phase.MOVING
         if (wasMoving) journal.append(fix)
@@ -86,9 +89,9 @@ class Engine(
                     id = "t" + e.trip.start.toString(36), trip0 = e.trip, end = e.end, toLat = e.toLat, toLon = e.toLon,
                     fixes = journal.fixes(), activities = journal.activities(), stops = stops(), timedOut = e.timedOut,
                 )
-                k = KnowledgeOps.addTrip(k, t, zone)
+                k = KnowledgeOps.addTrip(k, t, zone())
                 trip = k.trips.lastOrNull()
-                journal.clear()
+                // The journal stays: only whoever keeps the knowledge knows when the trip is safe ([Journal.clear]).
             }
             is DetectorEvent.Cancelled -> journal.clear()
             is DetectorEvent.StayChanged -> Unit
