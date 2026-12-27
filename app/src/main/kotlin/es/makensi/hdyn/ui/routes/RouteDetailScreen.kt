@@ -1,11 +1,8 @@
 package es.makensi.hdyn.ui.routes
 
-import es.makensi.hdyn.ui.components.tripDay
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +15,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +29,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +46,21 @@ import es.makensi.hdyn.core.analysis.Insight
 import es.makensi.hdyn.core.analysis.Routes
 import es.makensi.hdyn.core.analysis.Trials
 import es.makensi.hdyn.core.analysis.Yearly
-import es.makensi.hdyn.core.analysis.TripFilter
+import es.makensi.hdyn.core.analysis.Direction
+import es.makensi.hdyn.core.analysis.GroupBy
+import es.makensi.hdyn.core.analysis.TripView
+import es.makensi.hdyn.ui.explore.ChartCard
+import es.makensi.hdyn.ui.explore.FilterBar
+import es.makensi.hdyn.ui.explore.FilterPane
+import es.makensi.hdyn.ui.explore.Scope
+import es.makensi.hdyn.ui.explore.exploreData
+import es.makensi.hdyn.ui.explore.exploreTrips
+import es.makensi.hdyn.ui.explore.rememberExploreState
+import es.makensi.hdyn.ui.map.TripsMapCard
+import es.makensi.hdyn.ui.map.drawnPlaces
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.statusBarsPadding
 import es.makensi.hdyn.core.analysis.Variant
 import es.makensi.hdyn.ui.Detail
 import es.makensi.hdyn.ui.Nav
@@ -59,8 +68,6 @@ import es.makensi.hdyn.ui.components.HCard
 import es.makensi.hdyn.ui.components.InsightCard
 import es.makensi.hdyn.ui.components.hours
 import es.makensi.hdyn.ui.components.ModeBadge
-import es.makensi.hdyn.ui.components.SectionTitle
-import es.makensi.hdyn.ui.components.TripRow
 import es.makensi.hdyn.ui.components.deltaText
 import es.makensi.hdyn.ui.components.distance
 import es.makensi.hdyn.ui.components.duration
@@ -70,21 +77,14 @@ import es.makensi.hdyn.ui.theme.Hdyn
 import es.makensi.hdyn.ui.theme.Numeric
 import es.makensi.hdyn.ui.theme.Spacing
 
-private enum class Days { ALL, WEEKDAYS, WEEKEND }
-private enum class Window(val from: Int, val to: Int) { ALL(0, 1440), MORNING(300, 720), AFTERNOON(720, 1200), NIGHT(1200, 300) }
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RouteDetailScreen(fromId: String, toId: String, nav: Nav) {
     val c = LocalContext.current.container
     val analysis by c.analysis.collectAsState()
-    var days by rememberSaveable { mutableStateOf(Days.ALL) }
-    var window by rememberSaveable { mutableStateOf(Window.ALL) }
-    val filter = TripFilter(
-        days = when (days) { Days.ALL -> TripFilter().days; Days.WEEKDAYS -> TripFilter.WEEKDAYS; Days.WEEKEND -> TripFilter.WEEKEND },
-        fromMinute = window.from, toMinute = window.to,
-    )
-    val route = remember(analysis.knowledge, days, window) { c.route(fromId, toId, filter) }
+    val state = rememberExploreState(Scope.ROUTE, TripView(place = fromId, other = toId, direction = Direction.LEAVING, groupBy = GroupBy.WEEKDAY))
+    val data by exploreData(state.view, analysis)
+    val route = remember(analysis.knowledge, state.view) { c.route(fromId, toId, state.view) }
     val places = remember(analysis.knowledge) { analysis.knowledge.places.associateBy { it.id } }
     var renaming by remember { mutableStateOf<Variant?>(null) }
     val settings by c.settings.flow.collectAsState()
@@ -94,9 +94,20 @@ fun RouteDetailScreen(fromId: String, toId: String, nav: Nav) {
     val cost = remember(full) { full?.let { Yearly.cost(it, System.currentTimeMillis()) } }
     val leave = remember(full, settings.arriveBy) { full?.let(c::leaveOn) }
 
+    if (state.filtering) { Box(Modifier.statusBarsPadding()) { FilterPane(state, data?.explored?.trips?.size, analysis.knowledge.places) }; return }
+    BackHandler(enabled = state.views.size > 1) { state.undo() }
+
     Column(Modifier.fillMaxWidth()) {
         TopAppBar(
-            title = { Text(if (route != null) stringResource(R.string.route_from_to, placeName(route.from), placeName(route.to)) else "") },
+            title = {
+                Text(
+                    when {
+                        route == null -> ""
+                        fromId == toId -> stringResource(R.string.trip_loop_from, placeName(route.from))
+                        else -> stringResource(R.string.route_from_to, placeName(route.from), placeName(route.to))
+                    },
+                )
+            },
             navigationIcon = { IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
         )
@@ -115,19 +126,17 @@ fun RouteDetailScreen(fromId: String, toId: String, nav: Nav) {
                 leave?.let { l -> item(key = "leave") { LeaveCard(l, tomorrow = false, onClick = null) } }
                 trial?.let { t -> item(key = "trial") { TrialCard(t, r, onClick = null) } }
             }
-            item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    Days.entries.forEach { d ->
-                        FilterChip(selected = days == d, onClick = { days = d }, label = { Text(stringResource(daysLabel(d))) })
-                    }
+            item(key = "filters") { FilterBar(state, places) }
+            data?.let { d ->
+                item(key = "map") {
+                    TripsMapCard(d.drawn, drawnPlaces(listOf(route.from, route.to).distinct(), strong = route.from.id), onPlace = { nav.open(Detail.PlaceD(it)) }, onLine = {
+                        // Its own route is this screen: the line stands for its latest trip.
+                        nav.open(Detail.TripD(it.trip.id))
+                    })
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    Window.entries.forEach { w ->
-                        FilterChip(selected = window == w, onClick = { window = w }, label = { Text(stringResource(windowLabel(w))) })
-                    }
-                }
+                item(key = "chart") { ChartCard(state, d, places, nav) }
             }
-            item {
+            if (route.variants.isNotEmpty()) item {
                 Verdict(route.variants, route.comparisons) {
                     // A way travelled too few times to judge, next to one well known.
                     val few = full?.variants?.filter { it.timed.size < Trials.TARGET }?.maxByOrNull { it.timed.size }
@@ -140,25 +149,11 @@ fun RouteDetailScreen(fromId: String, toId: String, nav: Nav) {
             items(analysis.insights.filter { it.where == Insight.Where.ROUTE && routeKeyOf(it) == route.key }, key = { it.id }) { InsightCard(it, nav) }
             item { MapCompareCard(route, analysis.map[route.key], trying) }
             item { TransitCompareCard(route, analysis.transit[route.key], trying) }
-            item { SectionTitle(pluralStringResource(R.plurals.route_trips, route.trips.size, route.trips.size)) }
-            items(route.trips.sortedByDescending { it.start }, key = { it.id }) { t -> TripRow(t, places, title = tripDay(t.start)) { nav.open(Detail.TripD(t.id)) } }
+            data?.let { exploreTrips(state, it, places, nav) }
             item { Spacer(Modifier.height(Spacing.xl)) }
         }
     }
     renaming?.let { v -> RenameDialog(v, onDismiss = { renaming = null }) }
-}
-
-private fun daysLabel(d: Days) = when (d) {
-    Days.ALL -> R.string.filter_all_days
-    Days.WEEKDAYS -> R.string.filter_weekdays
-    Days.WEEKEND -> R.string.filter_weekend
-}
-
-private fun windowLabel(w: Window) = when (w) {
-    Window.ALL -> R.string.filter_all_day
-    Window.MORNING -> R.string.filter_morning
-    Window.AFTERNOON -> R.string.filter_afternoon
-    Window.NIGHT -> R.string.filter_night
 }
 
 @Composable

@@ -89,17 +89,17 @@ fun TrackMapCard(trip: Trip, modes: ModeColors) {
     var full by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(12.dp)).clipToBounds()) {
         TrackMap(trip, modes, recenter, Modifier.fillMaxSize())
-        Column2Buttons(onRecenter = { recenter++ }, onExpand = { full = true }, Modifier.align(Alignment.TopEnd))
+        MapButtons(onRecenter = { recenter++ }, onExpand = { full = true }, Modifier.align(Alignment.TopEnd))
         Text(
             stringResource(R.string.map_attribution), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.BottomStart).padding(Spacing.s),
         )
     }
-    if (full) FullScreenTrack(trip, modes, onDismiss = { full = false })
+    if (full) FullScreenMap(onDismiss = { full = false }) { n, m -> TrackMap(trip, modes, n, m) }
 }
 
 @Composable
-private fun Column2Buttons(onRecenter: () -> Unit, onExpand: (() -> Unit)?, modifier: Modifier) {
+internal fun MapButtons(onRecenter: () -> Unit, onExpand: (() -> Unit)?, modifier: Modifier) {
     val colors = IconButtonDefaults.filledIconButtonColors(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface,
     )
@@ -115,8 +115,9 @@ private fun Column2Buttons(onRecenter: () -> Unit, onExpand: (() -> Unit)?, modi
     }
 }
 
+/** Any map, full screen; [map] is given the count of "frame it again" taps. */
 @Composable
-private fun FullScreenTrack(trip: Trip, modes: ModeColors, onDismiss: () -> Unit) {
+internal fun FullScreenMap(onDismiss: () -> Unit, map: @Composable (Int, Modifier) -> Unit) {
     var recenter by remember { mutableIntStateOf(0) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         // Same window fix as the place picker: let the dialog cover the bars so its size matches its frame.
@@ -132,12 +133,12 @@ private fun FullScreenTrack(trip: Trip, modes: ModeColors, onDismiss: () -> Unit
         }
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().safeDrawingPadding().clipToBounds()) {
-                TrackMap(trip, modes, recenter, Modifier.fillMaxSize())
+                map(recenter, Modifier.fillMaxSize())
                 FilledIconButton(
                     onClick = onDismiss, shape = CircleShape, modifier = Modifier.align(Alignment.TopStart).padding(Spacing.m).size(44.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface),
                 ) { Icon(Icons.Outlined.Close, stringResource(R.string.back)) }
-                Column2Buttons(onRecenter = { recenter++ }, onExpand = null, Modifier.align(Alignment.TopEnd).padding(Spacing.s))
+                MapButtons(onRecenter = { recenter++ }, onExpand = null, Modifier.align(Alignment.TopEnd).padding(Spacing.s))
                 Text(
                     stringResource(R.string.map_attribution), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.BottomStart).padding(Spacing.m),

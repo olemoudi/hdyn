@@ -14,7 +14,10 @@ import es.makensi.hdyn.core.analysis.Routes
 import es.makensi.hdyn.core.analysis.Summaries
 import es.makensi.hdyn.core.analysis.Summary
 import es.makensi.hdyn.core.analysis.Trials
-import es.makensi.hdyn.core.analysis.TripFilter
+import es.makensi.hdyn.core.analysis.TripView
+import es.makensi.hdyn.core.analysis.Explore
+import es.makensi.hdyn.core.analysis.Naming
+import es.makensi.hdyn.core.analysis.Unnamed
 import es.makensi.hdyn.core.detect.Phase
 import es.makensi.hdyn.core.analysis.PlaceStats
 import es.makensi.hdyn.core.analysis.PlaceTime
@@ -181,13 +184,14 @@ class AppContainer(val app: Application) {
         scheduleBackground()
     }
 
-    /** A route recomputed with a filter (route screen chips). */
-    fun route(fromId: String, toId: String, filter: TripFilter): Route? {
+    /** A route recomputed with the filters of its screen. */
+    fun route(fromId: String, toId: String, view: TripView): Route? {
         val k = knowledge.value
         val from = k.places.firstOrNull { it.id == fromId } ?: return null
         val to = k.places.firstOrNull { it.id == toId } ?: return null
         val trips = k.trips.filter { it.fromPlace == fromId && it.toPlace == toId }
-        return Routes.route(from, to, trips, k.variantNames, zone, filter)
+        val today = java.time.LocalDate.now()
+        return Routes.route(from, to, trips, k.variantNames, zone) { Explore.accepts(view, it, zone, today) }
     }
 
     fun routesNow(): List<Route> = Routes.of(knowledge.value, zone)
@@ -277,6 +281,14 @@ class AppContainer(val app: Application) {
         val k = knowledge.value
         val here = s.stay?.takeIf { s.phase == Phase.STAYING }?.let { Places.match(k.places, it.lat, it.lon)?.id }
         return PlaceTime.stats(k, zone, now, here)
+    }
+
+    /** "Name this place?", the most used first. Reads every trip of three months: call off the main thread. */
+    fun toName(): List<Unnamed> {
+        val s = tracker.state.value
+        val k = knowledge.value
+        val here = s.stay?.takeIf { s.phase == Phase.STAYING }?.let { Places.match(k.places, it.lat, it.lon)?.id }
+        return Naming.suggestions(k, zone, System.currentTimeMillis(), settings.value.dismissedInsights, here)
     }
 
     suspend fun saveAnchor(p: Place) = knowledge.update { KnowledgeOps.upsertAnchor(it, p) }

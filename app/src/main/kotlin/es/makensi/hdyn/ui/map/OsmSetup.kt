@@ -51,6 +51,35 @@ object OsmSetup {
     private fun inverted(argb: Int): Int = (argb and 0xFF000000.toInt()) or (argb.inv() and 0x00FFFFFF)
 }
 
+/**
+ * A map inside a page: one finger scrolls the page and taps the map, two move and zoom it (as embedded maps do
+ * everywhere). Otherwise a map as wide as the screen is a trap for whoever is just reading down.
+ */
+class TwoFingerFrame(context: Context) : FrameLayout(context) {
+    private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var moved = false
+    private var two = false
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y; moved = false; two = false }
+            MotionEvent.ACTION_POINTER_DOWN -> if (!two) { two = true; parent?.requestDisallowInterceptTouchEvent(true) }
+            MotionEvent.ACTION_MOVE -> if (!two) {
+                if (kotlin.math.hypot(event.x - downX, event.y - downY) > slop) moved = true
+                return true // not for the map: the page may still take it as a scroll
+            }
+            MotionEvent.ACTION_UP -> if (moved && !two) {
+                // A swipe the page did not want (sideways, or at its end) is not a tap either.
+                val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                return super.dispatchTouchEvent(cancel).also { cancel.recycle() }
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+}
+
 /** Keeps a scrolling parent (a list) from taking the map's drags: pan and pinch stay on the map. */
 class TouchOwningFrame(context: Context) : FrameLayout(context) {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {

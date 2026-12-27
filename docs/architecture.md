@@ -81,14 +81,32 @@ it on (OSM then sees the areas of the trips you open). Logs say which path was u
 **Time per place** (`analysis/PlaceTime`): stays are rebuilt from trips (arrive at A, the next trip leaves A;
 the stay going on now counts up to now; gaps > 14 days are not trusted) — nothing extra stored. Per place:
 9 weeks of hours, the average of complete weeks, last-4-weeks time and visits, usual arrival and leaving
-(medians). Shown on the place screen and as "this week, by place" on Places.
+(medians). Shown on the place screen.
+**"Name this place?"** (`analysis/Naming`): first on Places, and a line on Home. Every learnt place without a name gone
+to on ≥ 2 days of the last 90, plus the frequent spots, by time spent + half an hour a visit. It asks for less than
+the suggestions below because it is only a list the user looks at; "do not ask" keeps the place among the others.
+Naming a place is what makes it an anchor: the UI no longer has a word for "anchor".
 **Suggested anchors**: a learnt place with ≥ 4 h over ≥ 3 visits in 4 weeks, or ≥ 6 visits however short
 (`Insight.SuggestPlace`); and **spots** (`analysis/Spots`): short stops merged into trips are kept as
 `Trip.stops` (position, duration, `visit` = walked or cycled next to it; vehicle on both sides = jam, light or
 platform, never counted); stops on foot within 100 m on ≥ 4 different days of 6 weeks, away from any place
-(also "not a place" ones), are suggested (`Insight.SuggestSpot`). "Save" opens the place dialog; "Not a
-place" ignores the place or stores an ignored place at the spot. Saved as an anchor, later visits stop being
+(also "not a place" ones), are suggested (`Insight.SuggestSpot`). Places shows them through `Naming`. Saved as an anchor, later visits stop being
 merged into trips and become stays.
+
+## Explore (`analysis/Explore`, `ui/explore`, `ui/map/TripsMap`)
+One engine and one panel for the Explore tab, each place and each route. A `TripView` says which trips (place, other end,
+direction, modes, days, seasons, departure window, dates), how they are grouped and what is measured; `Explore.run`
+answers it from the trips kept, off the main thread, storing nothing.
+- A time stands on **timed** trips only; counts and totals on all but the excluded. Under 3 trips a bar is faint and says so.
+- Times per trip over several routes mix long and short ones, so the panel says it instead of letting a weekday look slow.
+  These are descriptions, not findings: nothing here says "faster" (that needs the evidence below).
+- Tapping a bar narrows the view (back undoes it) or opens its route. `narrow` keeps exactly the bar's trips (`ExploreTest`).
+- Seasons are whole months (December–February is winter), turned round south of the equator.
+- Views saved with a name live in `Settings.views` (≤ 30) and so in the backup: `TripView` serial names are frozen.
+- **Map**: one line per way (its latest track, wider with more trips) or every trip, ≤ 150 lines, framed on the lines that
+  hold 9 of 10 trips. A tap opens the place, route or trip. In a page, one finger scrolls and two move the map
+  (`TwoFingerFrame`); full screen is free. Same opt-in as the other maps; without it, the same shapes drawn plain.
+- Mode colours are told apart with colour-blind vision too (checked in pairs, light and dark): on a map colour is all a line has.
 
 ## Analysis
 - Routes = trips between two known places; variants = mode family + path (Jaccard of ~250 m cells ≥ 0.45).

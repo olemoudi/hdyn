@@ -37,6 +37,7 @@ object Spacing {
     val cardRadius = 16.dp
     val chartHeight = 72.dp
     val trackHeight = 240.dp
+    val mapHeight = 280.dp
 }
 
 /** Motion: short and purposeful. */
@@ -58,8 +59,9 @@ data class ModeColors(val walk: Color, val bike: Color, val car: Color, val tran
     }
 }
 
-private val DarkModes = ModeColors(Color(0xFF7BD389), Color(0xFFB39DDB), Color(0xFF5DA9E9), Color(0xFFF28F3B), Color(0xFF8A8F98))
-private val LightModes = ModeColors(Color(0xFF2E8B47), Color(0xFF6A4FB3), Color(0xFF1F6FB5), Color(0xFFC2620E), Color(0xFF6B7078))
+// Told apart by colour-blind eyes too, any two of them (dataviz validator, all pairs): on the map colour is all a line has.
+private val DarkModes = ModeColors(Color(0xFF4FAF6A), Color(0xFFD660A8), Color(0xFF3987E5), Color(0xFFE0812B), Color(0xFF8A8F98))
+private val LightModes = ModeColors(Color(0xFF2E8B47), Color(0xFFC2347F), Color(0xFF1F6FB5), Color(0xFFC2620E), Color(0xFF6B7078))
 
 val LocalModeColors = staticCompositionLocalOf { DarkModes }
 

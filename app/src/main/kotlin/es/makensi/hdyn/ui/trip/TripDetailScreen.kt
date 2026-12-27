@@ -86,20 +86,7 @@ fun TripDetailScreen(id: String, onBack: () -> Unit) {
         askStart = false
         c.edit("trip start set by user") { knowledge.update { es.makensi.hdyn.core.model.KnowledgeOps.setStart(it, trip.id, newStart) } }
     }
-    if (askMap) {
-        // The same opt-in as the place picker's map, said for trips: OSM sees the areas a trip went through.
-        AlertDialog(
-            onDismissRequest = { askMap = false },
-            title = { Text(stringResource(R.string.map_consent_title)) },
-            text = { Text(stringResource(R.string.map_consent_body)) },
-            confirmButton = {
-                TextButton(onClick = { askMap = false; c.edit("map tiles on (trip)") { this.settings.update { s -> s.copy(mapTiles = true) } } }) {
-                    Text(stringResource(R.string.map_consent_yes))
-                }
-            },
-            dismissButton = { TextButton(onClick = { askMap = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
+    if (askMap) es.makensi.hdyn.ui.map.MapConsentDialog(onDismiss = { askMap = false })
 
     Column(Modifier.fillMaxWidth()) {
         TopAppBar(

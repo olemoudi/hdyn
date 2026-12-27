@@ -117,6 +117,10 @@ fun modeName(m: Mode): String = stringResource(
     },
 )
 
+/** [modeName] standing alone: a chip, a legend, a bar. */
+@Composable
+fun modeLabel(m: Mode): String = modeName(m).replaceFirstChar { it.uppercase() }
+
 /** A place as the user knows it: their name, its kind, or "Place 7". */
 @Composable
 fun placeName(p: Place?): String {

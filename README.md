@@ -8,6 +8,8 @@ tu frase de paso en tu propio repositorio privado de GitHub.
 - Detección automática de trayectos (a pie, bici, coche, transporte público) con un gasto de batería
   acotado y visible (presupuesto diario de minutos de GPS).
 - Lugares: los que marcas (casa, trabajo…) y los que descubre solo.
+- Explorar: todos los viajes en el mapa y comparados por ruta, medio, día de la semana, hora, época del año o
+  mes, con filtros y vistas guardadas; el mismo análisis en cada lugar y en cada ruta.
 - Comparaciones justas: solo enfrenta viajes que salieron a una hora parecida.
 
 Documentación técnica: [CLAUDE.md](CLAUDE.md), [docs/architecture.md](docs/architecture.md),

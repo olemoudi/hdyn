@@ -55,6 +55,8 @@ import es.makensi.hdyn.ui.Nav
 import es.makensi.hdyn.ui.components.EmptyState
 import es.makensi.hdyn.ui.components.HCard
 import es.makensi.hdyn.ui.components.InsightCard
+import es.makensi.hdyn.ui.components.NavRow
+import es.makensi.hdyn.ui.Tab
 import es.makensi.hdyn.ui.routes.LeaveCard
 import es.makensi.hdyn.ui.routes.TrialCard
 import es.makensi.hdyn.ui.components.SectionTitle
@@ -93,6 +95,9 @@ fun HomeScreen(nav: Nav) {
         }
     }
 
+    @Suppress("ProduceStateDoesNotAssignValue") // it does: lint misses it
+    val unnamed by produceState(0, analysis, settings.dismissedInsights) { value = if (analysis.ready) withContext(Dispatchers.Default) { c.toName().size } else 0 }
+
     LazyColumn(
         Modifier.fillMaxWidth().padding(horizontal = Spacing.l),
         verticalArrangement = Arrangement.spacedBy(Spacing.m),
@@ -112,6 +117,9 @@ fun HomeScreen(nav: Nav) {
             TextButton(onClick = { allInsights = !allInsights }) {
                 Text(if (allInsights) stringResource(R.string.insights_less) else stringResource(R.string.insights_all, insights.size))
             }
+        }
+        if (unnamed > 0) item(key = "unnamed") {
+            NavRow(stringResource(R.string.name_title), pluralStringResource(R.plurals.name_count, unnamed, unnamed)) { nav.openTab(Tab.PLACES) }
         }
         analysis.summary?.let { s -> if (s.thisWeek.trips > 0 || s.averageMovingS != null) item { SummaryCard(s) } }
         if (analysis.ready) item { SectionTitle(stringResource(R.string.recent_trips)) }

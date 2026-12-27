@@ -34,9 +34,9 @@ fun tripTitle(t: Trip, places: Map<String, Place>): String {
 @Composable
 fun variantName(v: Variant): String = v.name ?: stringResource(R.string.variant_letter, v.letter.toString(), modeName(v.mode))
 
-/** [title]: what tells the trips of this list apart, when it is not the places. */
+/** [title]: what tells the trips of this list apart, when it is not the places. [withDay]: the list is not split by days. */
 @Composable
-fun TripRow(t: Trip, places: Map<String, Place>, title: String = tripTitle(t, places), onClick: () -> Unit) {
+fun TripRow(t: Trip, places: Map<String, Place>, title: String = tripTitle(t, places), withDay: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = Spacing.touch).clickable(onClick = onClick).padding(vertical = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
@@ -49,7 +49,7 @@ fun TripRow(t: Trip, places: Map<String, Place>, title: String = tripTitle(t, pl
                 textDecoration = if (t.excluded) TextDecoration.LineThrough else null,
             )
             Text(
-                stringResource(R.string.trip_row_sub, clock(t.start), clock(t.end), distance(t.distanceM)),
+                (if (withDay) tripDay(t.start) + " · " else "") + stringResource(R.string.trip_row_sub, clock(t.start), clock(t.end), distance(t.distanceM)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

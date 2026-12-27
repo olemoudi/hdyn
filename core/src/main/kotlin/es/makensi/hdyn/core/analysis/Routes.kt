@@ -107,13 +107,16 @@ object Routes {
             .sortedWith(compareByDescending<Route> { it.trips.size }.thenByDescending { it.lastTripAt })
     }
 
-    fun route(from: Place, to: Place, trips: List<Trip>, names: Map<String, String>, zone: ZoneId, filter: TripFilter): Route {
+    fun route(from: Place, to: Place, trips: List<Trip>, names: Map<String, String>, zone: ZoneId, filter: TripFilter): Route =
+        route(from, to, trips, names, zone) { filter.accepts(it, zone) }
+
+    fun route(from: Place, to: Place, trips: List<Trip>, names: Map<String, String>, zone: ZoneId, accepts: (Trip) -> Boolean): Route {
         // Variants are found over all trips (so they keep their identity whatever the filter),
         // then the filter picks which trips each one shows and times.
         val clusters = variantsOf(trips.sortedBy { it.start })
         val variants = clusters
             .map { c ->
-                val shown = c.trips.filter { filter.accepts(it, zone) }
+                val shown = c.trips.filter(accepts)
                 val timed = shown.filter(::timed)
                 Variant(
                     key = c.key, mode = c.mode, trips = shown, timed = timed,

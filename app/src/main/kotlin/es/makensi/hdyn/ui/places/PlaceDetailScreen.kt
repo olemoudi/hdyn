@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Edit
@@ -15,7 +18,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -36,6 +39,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import es.makensi.hdyn.R
 import es.makensi.hdyn.container
+import es.makensi.hdyn.core.analysis.TripView
+import es.makensi.hdyn.core.places.Places
+import es.makensi.hdyn.ui.Detail
+import es.makensi.hdyn.ui.Nav
+import es.makensi.hdyn.ui.explore.ChartCard
+import es.makensi.hdyn.ui.explore.FilterBar
+import es.makensi.hdyn.ui.explore.FilterPane
+import es.makensi.hdyn.ui.explore.Scope
+import es.makensi.hdyn.ui.explore.exploreData
+import es.makensi.hdyn.ui.explore.exploreTrips
+import es.makensi.hdyn.ui.explore.lineTarget
+import es.makensi.hdyn.ui.explore.rememberExploreState
+import es.makensi.hdyn.ui.map.TripsMapCard
+import es.makensi.hdyn.ui.map.drawnPlaces
 import es.makensi.hdyn.ui.components.HCard
 import es.makensi.hdyn.ui.components.InfoRow
 import es.makensi.hdyn.ui.components.clockOfMinute
@@ -45,10 +62,10 @@ import es.makensi.hdyn.ui.components.shortDate
 import es.makensi.hdyn.ui.theme.Spacing
 import kotlinx.coroutines.delay
 
-/** One place: where the time goes there, week by week, and when you usually come and go. */
+/** One place: the trips that come and go, compared any way, and the time spent there. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlaceDetailScreen(id: String, onBack: () -> Unit) {
+fun PlaceDetailScreen(id: String, nav: Nav) {
     val ctx = LocalContext.current
     val c = ctx.container
     val analysis by c.analysis.collectAsState()
@@ -59,20 +76,36 @@ fun PlaceDetailScreen(id: String, onBack: () -> Unit) {
     val is24 = android.text.format.DateFormat.is24HourFormat(ctx)
 
     val editor = remember { PlaceEditor() }
-    PlaceEditorDialogs(editor, analysis.knowledge.places.filter { !it.ignored }, onGone = onBack)
+    PlaceEditorDialogs(editor, analysis.knowledge.places.filter { !it.ignored }, onGone = nav::back)
+
+    val places = remember(analysis.knowledge) { analysis.knowledge.places.associateBy { it.id } }
+    val state = rememberExploreState(Scope.PLACE, TripView(place = id))
+    val data by exploreData(state.view, analysis)
+    if (state.filtering) { Box(Modifier.statusBarsPadding()) { FilterPane(state, data?.explored?.trips?.size, analysis.knowledge.places) }; return }
+    BackHandler(enabled = state.views.size > 1) { state.undo() }
 
     Column(Modifier.fillMaxWidth()) {
         TopAppBar(
             title = { Text(place?.let { placeName(it) } ?: "") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },
+            navigationIcon = { IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },
+            actions = { if (place?.anchor == true) IconButton(onClick = { editor.edit(place, isNew = false) }) { Icon(Icons.Outlined.Edit, stringResource(R.string.place_edit)) } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
         )
         if (place == null) return@Column
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l),
-            verticalArrangement = Arrangement.spacedBy(Spacing.m),
-        ) {
-            HCard {
+        LazyColumn(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            if (!place.anchor) item(key = "name") { Button(onClick = { editor.edit(place, isNew = false) }) { Text(stringResource(R.string.name_action)) } }
+            item(key = "filters") { FilterBar(state, places) }
+            data?.let { d ->
+                item(key = "map") {
+                    val ends = remember(d) { d.explored.trips.flatMap { listOf(it.fromPlace, it.toPlace) }.toSet() + id }
+                    TripsMapCard(
+                        d.drawn, drawnPlaces(places.values.filter { it.id in ends && (it.id == id || !it.ignored && Places.isKnown(it)) }, strong = id),
+                        onPlace = { if (it != id) nav.open(Detail.PlaceD(it)) }, onLine = { nav.open(lineTarget(it)) },
+                    )
+                }
+                item(key = "chart") { ChartCard(state, d, places, nav) }
+            }
+            item(key = "week") { HCard {
                 Text(stringResource(R.string.pd_this_week), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(duration(stats?.thisWeekS ?: 0), style = MaterialTheme.typography.headlineSmall)
                 val avg = stats?.averageWeekS
@@ -96,20 +129,17 @@ fun PlaceDetailScreen(id: String, onBack: () -> Unit) {
                     }
                     Text(stringResource(R.string.summary_week_axis), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
-            HCard {
+            } }
+            item(key = "habits") { HCard {
                 stats?.arriveMinute?.let { InfoRow(stringResource(R.string.pd_arrive), clockOfMinute(it, is24)) }
                 stats?.leaveMinute?.let { InfoRow(stringResource(R.string.pd_leave), clockOfMinute(it, is24)) }
                 InfoRow(stringResource(R.string.pd_visits_4w), pluralStringResource(R.plurals.place_visits, stats?.visitsLast4Weeks ?: 0, stats?.visitsLast4Weeks ?: 0))
                 InfoRow(stringResource(R.string.pd_time_4w), duration(stats?.last4WeeksS ?: 0))
                 InfoRow(stringResource(R.string.pd_visits_total), pluralStringResource(R.plurals.place_visits, place.visits, place.visits))
                 if (place.firstSeen > 0) InfoRow(stringResource(R.string.pd_first_seen), shortDate(place.firstSeen))
-            }
-            Text(stringResource(R.string.pd_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(onClick = { editor.edit(place, isNew = false) }) {
-                Icon(Icons.Outlined.Edit, null, modifier = Modifier.padding(end = Spacing.s))
-                Text(stringResource(if (place.anchor) R.string.place_edit else R.string.place_make_anchor))
-            }
+            } }
+            data?.let { exploreTrips(state, it, places, nav) }
+            item { Spacer(Modifier.height(Spacing.xl)) }
         }
     }
 }

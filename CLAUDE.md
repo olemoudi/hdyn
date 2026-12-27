@@ -9,8 +9,8 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
 ## Principles (the owner's words set them, 2026-12-20)
 - **Privacy first: nothing goes to any cloud.** Network is only: GitHub (update checks; the user's own
   encrypted backup as release assets of a private repo they configure, three kept) and, opt-in, OpenStreetMap Overpass for transit stops
-  by ~5 km tiles; opt-in, OpenStreetMap map tiles in the place picker (the areas looked at, after a consent
-  screen; the owner chose this 2026-12-20); opt-in, streets by grid tiles from Overpass to compare routes with the
+  by ~5 km tiles; opt-in, OpenStreetMap map tiles wherever a map is shown (the areas looked at, after a consent
+  screen; the owner chose this 2026-12-20, and maps for places, routes and trips 2026-12-27); opt-in, streets by grid tiles from Overpass to compare routes with the
   map (routing on the phone; the owner asked for it 2026-12-23); opt-in, whole published timetables (CRTM, EMT, Mobility
   Database archive) to compare routes with public transport on the phone (2026-12-24). On the user's explicit action only: address search through the
   platform geocoder (the typed text) and following a shared map short link's redirects. Never add analytics,
@@ -27,7 +27,7 @@ applicationId/namespace `es.makensi.hdyn` (debug: `.debug`).
 - `:core` — pure JVM, all logic, fully unit-tested (`./gradlew :core:test`): `detect/` (TripDetector state
   machine, TripBuilder legs + car/transit classification with reasons, Engine = detector+journal+builder+
   knowledge), `places/`, `analysis/` (Routes/variants/head-to-head comparison matched by departure time,
-  Insights, Departures, Trials, Yearly, Summaries), `model/` (Model, KnowledgeOps), `store/` (KnowledgeCodec, BackupPayload),
+  Insights, Departures, Trials, Yearly, Summaries, Explore = any question over the trips, Naming), `model/` (Model, KnowledgeOps), `store/` (KnowledgeCodec, BackupPayload),
   `crypto/BackupCrypto`, `transit/` (Stops; timetables, journey planner, advice), `roads/` (street graph, router, map advice), `demo/Simulator` (synthetic weeks through the real Engine:
   end-to-end tests and the debug build's demo data).
 - `:app` — `tracking/` (Tracker, TrackingService, QuietCheck, Fences, ActivityWatch, WatchdogWorker, BatteryLedger),

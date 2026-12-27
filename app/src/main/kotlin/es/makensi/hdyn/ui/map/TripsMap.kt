@@ -1,0 +1,348 @@
+package es.makensi.hdyn.ui.map
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Point
+import android.graphics.RectF
+import android.util.TypedValue
+import android.view.MotionEvent
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import es.makensi.hdyn.R
+import es.makensi.hdyn.container
+import es.makensi.hdyn.core.analysis.Explore
+import es.makensi.hdyn.core.analysis.Paths
+import es.makensi.hdyn.core.geo.Geo
+import es.makensi.hdyn.core.geo.TrackCodec
+import es.makensi.hdyn.core.model.Mode
+import es.makensi.hdyn.core.model.Place
+import es.makensi.hdyn.ui.components.HCard
+import es.makensi.hdyn.ui.components.modeLabel
+import es.makensi.hdyn.ui.components.placeName
+import es.makensi.hdyn.ui.theme.Hdyn
+import es.makensi.hdyn.ui.theme.ModeColors
+import es.makensi.hdyn.ui.theme.Spacing
+import es.makensi.hdyn.ui.trip.FullScreenMap
+import es.makensi.hdyn.ui.trip.MapButtons
+import org.osmdroid.util.BoundingBox
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Overlay
+import org.osmdroid.views.overlay.Polyline
+import kotlin.math.log2
+
+@Immutable
+data class DrawnLine(val points: List<GeoPoint>, val mode: Mode, val count: Int, val source: Explore.Line)
+
+/** [strong]: a place with a name, or the one the screen is about; the rest are hollow and give way to its label. */
+@Immutable
+data class DrawnPlace(val id: String, val at: GeoPoint, val name: String, val strong: Boolean)
+
+/** Lines ready to draw (decoded off the main thread) and what to frame. */
+@Immutable
+data class DrawnTrips(val lines: List<DrawnLine>, val frame: List<GeoPoint>) {
+    companion object {
+        fun of(lines: List<Explore.Line>): DrawnTrips {
+            val drawn = lines.mapNotNull { l ->
+                val pts = TrackCodec.decode(l.trip.track).map { GeoPoint(it.lat, it.lon) }
+                if (pts.size < 2) null else DrawnLine(pts, Paths.family(l.trip.effectiveMode), l.count, l)
+            }
+            val framed = Explore.framed(lines).toSet()
+            return DrawnTrips(drawn, drawn.filter { it.source in framed }.flatMap { it.points })
+        }
+    }
+}
+
+@Composable
+fun drawnPlaces(places: List<Place>, strong: String? = null): List<DrawnPlace> =
+    places.map { DrawnPlace(it.id, GeoPoint(it.lat, it.lon), placeName(it), it.anchor || !it.name.isNullOrBlank() || it.id == strong) }
+
+/**
+ * Trips and places together: on OpenStreetMap once the user opted in (pan, pinch, full screen, tap a place or a
+ * line to open it), as a plain drawing of the same shapes otherwise. The space is the same from the start.
+ */
+@Composable
+fun TripsMapCard(
+    trips: DrawnTrips, places: List<DrawnPlace>, onPlace: (String) -> Unit, onLine: (Explore.Line) -> Unit,
+    height: Dp = Spacing.mapHeight,
+) {
+    val settings by LocalContext.current.container.settings.flow.collectAsState()
+    var recenter by remember { mutableIntStateOf(0) }
+    var full by remember { mutableStateOf(false) }
+    var ask by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        if (settings.mapTiles) {
+            Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(Spacing.m)).clipToBounds()) {
+                TripsMap(trips, places, onPlace, onLine, recenter, embedded = true, Modifier.fillMaxSize())
+                MapButtons(onRecenter = { recenter++ }, onExpand = { full = true }, Modifier.align(Alignment.TopEnd))
+                Text(
+                    stringResource(R.string.map_attribution), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.BottomStart).padding(Spacing.s),
+                )
+            }
+        } else HCard {
+            TripsSketch(trips, places, Modifier.fillMaxWidth().height(height))
+            TextButton(onClick = { ask = true }) { Text(stringResource(R.string.trip_show_on_map)) }
+        }
+        ModeLegend(trips.lines.map { it.mode }.distinct().sortedBy { it.ordinal })
+    }
+    if (full) FullScreenMap(onDismiss = { full = false }) { n, m ->
+        TripsMap(trips, places, { full = false; onPlace(it) }, { full = false; onLine(it) }, n, embedded = false, m)
+    }
+    if (ask) MapConsentDialog(onDismiss = { ask = false })
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ModeLegend(modes: List<Mode>) {
+    if (modes.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
+        modes.forEach { m ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                Box(Modifier.size(width = Spacing.l, height = Spacing.xs).background(Hdyn.modes.of(m), CircleShape))
+                Text(modeLabel(m), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** The one opt-in to map images: OSM's servers see the areas looked at. */
+@Composable
+fun MapConsentDialog(onDismiss: () -> Unit) {
+    val c = LocalContext.current.container
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.map_consent_title)) },
+        text = { Text(stringResource(R.string.map_consent_body)) },
+        confirmButton = {
+            TextButton(onClick = { onDismiss(); c.edit("map tiles on") { settings.update { s -> s.copy(mapTiles = true) } } }) { Text(stringResource(R.string.map_consent_yes)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** More trips, a wider line: 3 dp for one, up to 9. */
+private fun widthDp(count: Int): Float = (3f + 1.2f * log2(count.toFloat())).coerceAtMost(9f)
+
+private fun shortName(n: String) = if (n.length > 22) n.take(21) + "…" else n
+
+/** Without map images: the same lines and places, to scale, fitted to the box. */
+@Composable
+private fun TripsSketch(trips: DrawnTrips, places: List<DrawnPlace>, modifier: Modifier) {
+    val modes = Hdyn.modes
+    val ink = MaterialTheme.colorScheme.onSurface
+    val ground = MaterialTheme.colorScheme.surfaceContainer
+    val frame = trips.frame.ifEmpty { places.map { it.at } }
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium.copy(color = ink)
+    androidx.compose.foundation.Canvas(modifier.clipToBounds()) {
+        if (frame.isEmpty()) return@Canvas
+        val lat0 = frame[0].latitude; val lon0 = frame[0].longitude
+        fun xy(p: GeoPoint) = Geo.toXY(p.latitude, p.longitude, lat0, lon0)
+        val f = frame.map(::xy)
+        val minX = f.minOf { it.first }; val maxX = f.maxOf { it.first }
+        val minY = f.minOf { it.second }; val maxY = f.maxOf { it.second }
+        val pad = 16.dp.toPx()
+        val scale = minOf((size.width - 2 * pad) / (maxX - minX).coerceAtLeast(200.0), (size.height - 2 * pad) / (maxY - minY).coerceAtLeast(200.0))
+        fun at(p: GeoPoint) = xy(p).let { (x, y) ->
+            Offset((size.width / 2 + (x - (minX + maxX) / 2) * scale).toFloat(), (size.height / 2 - (y - (minY + maxY) / 2) * scale).toFloat())
+        }
+        for (l in trips.lines.asReversed()) {
+            val path = Path().apply { l.points.forEachIndexed { i, p -> at(p).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
+            drawPath(path, modes.of(l.mode).copy(alpha = 0.8f), style = Stroke(widthDp(l.count).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        val taken = ArrayList<Rect>()
+        for (p in places.sortedByDescending { it.strong }) {
+            val c = at(p.at)
+            val label = measurer.measure(shortName(p.name), style, maxLines = 1)
+            // To the right of its dot, or to the left when it would be cut.
+            val right = c.x + 10.dp.toPx()
+            val box = Rect(Offset(if (right + label.size.width <= size.width) right else c.x - 10.dp.toPx() - label.size.width, c.y - label.size.height / 2f), Size(label.size.width.toFloat(), label.size.height.toFloat()))
+            if (taken.none { it.overlaps(box) }) {
+                taken += box
+                drawRoundRect(ground.copy(alpha = 0.8f), box.topLeft, box.size, CornerRadius(4.dp.toPx()))
+                drawText(label, topLeft = box.topLeft)
+            }
+            drawCircle(ground, 7.dp.toPx(), at(p.at))
+            drawCircle(ink, if (p.strong) 5.dp.toPx() else 4.dp.toPx(), at(p.at), style = if (p.strong) androidx.compose.ui.graphics.drawscope.Fill else Stroke(2.dp.toPx()))
+        }
+    }
+}
+
+@Composable
+private fun TripsMap(
+    trips: DrawnTrips, places: List<DrawnPlace>, onPlace: (String) -> Unit, onLine: (Explore.Line) -> Unit, recenter: Int, embedded: Boolean, modifier: Modifier,
+) {
+    val context = LocalContext.current
+    val dark = isSystemInDarkTheme()
+    val scheme = MaterialTheme.colorScheme
+    val modes = Hdyn.modes
+    val place by rememberUpdatedState(onPlace)
+    val line by rememberUpdatedState(onLine)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val holder = remember(dark) {
+        TripsHolder(
+            context, embedded, dark, scheme.surfaceContainerHigh.toArgb(), scheme.outlineVariant.toArgb(), modes, scheme.onSurface.toArgb(), scheme.surface.toArgb(),
+            onPlace = { place(it) }, onLine = { line(it) },
+        )
+    }
+    DisposableEffect(lifecycleOwner, holder) {
+        val observer = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_RESUME -> holder.map.onResume()
+                Lifecycle.Event.ON_PAUSE -> holder.map.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer); holder.map.onDetach() }
+    }
+    AndroidView(factory = { holder.frame }, update = { holder.show(trips, places, recenter) }, modifier = modifier)
+}
+
+private class TripsHolder(
+    context: Context, embedded: Boolean, dark: Boolean, loading: Int, loadingLine: Int, private val modes: ModeColors, ink: Int, ground: Int,
+    private val onPlace: (String) -> Unit, private val onLine: (Explore.Line) -> Unit,
+) {
+    val map: MapView = OsmSetup.newMap(context, dark, loading, loadingLine)
+    val frame = (if (embedded) TwoFingerFrame(context) else TouchOwningFrame(context)).apply {
+        addView(map, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+    }
+    private val density = context.resources.displayMetrics.density
+    private val marks = Marks(ink, ground, density)
+    private var lines = emptyList<Pair<Polyline, DrawnLine>>()
+    private var shown: DrawnTrips? = null
+    private var shownPlaces: List<DrawnPlace>? = null
+    private var shownRecenter = 0
+    private var laidOut = false
+
+    init {
+        map.addOnFirstLayoutListener { _, _, _, _, _ -> laidOut = true; fit(animated = false) }
+    }
+
+    fun show(trips: DrawnTrips, places: List<DrawnPlace>, recenter: Int) {
+        val refit = trips != shown || (trips.frame.isEmpty() && places != shownPlaces)
+        if (trips != shown) {
+            map.overlays.clear()
+            // The most travelled on top.
+            lines = trips.lines.asReversed().map { l ->
+                Polyline(map).apply {
+                    setPoints(l.points)
+                    outlinePaint.color = modes.of(l.mode).copy(alpha = 0.8f).toArgb()
+                    outlinePaint.strokeWidth = widthDp(l.count) * density
+                    outlinePaint.strokeCap = Paint.Cap.ROUND
+                    outlinePaint.strokeJoin = Paint.Join.ROUND
+                    infoWindow = null
+                    setOnClickListener { _, _, _ -> false }
+                } to l
+            }
+            map.overlays += lines.map { it.first }
+            map.overlays += marks
+        }
+        shown = trips
+        shownPlaces = places
+        marks.places = places
+        if (recenter != shownRecenter) { shownRecenter = recenter; fit(animated = true) } else if (refit) fit(animated = false)
+        map.invalidate()
+    }
+
+    private fun fit(animated: Boolean) {
+        if (!laidOut) return
+        val pts = shown?.frame.orEmpty().ifEmpty { shownPlaces.orEmpty().map { it.at } }
+        if (pts.isEmpty()) return
+        map.zoomToBoundingBox(BoundingBox.fromGeoPointsSafe(pts).increaseByScale(1.1f), animated, (56 * density).toInt(), 17.0, null)
+    }
+
+    /** Dots and names of the places over the lines, and the taps of both. */
+    private inner class Marks(ink: Int, ground: Int, private val density: Float) : Overlay() {
+        var places: List<DrawnPlace> = emptyList()
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; style = Paint.Style.FILL }
+        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; style = Paint.Style.STROKE; strokeWidth = 2 * density }
+        private val base = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ground; style = Paint.Style.FILL }
+        private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 13f, map.context.resources.displayMetrics); isFakeBoldText = true }
+        private val halo = Paint(text).apply { color = ground; style = Paint.Style.STROKE; strokeWidth = 4 * density; strokeJoin = Paint.Join.ROUND }
+        private val p = Point()
+
+        override fun draw(c: Canvas, map: MapView, shadow: Boolean) {
+            if (shadow) return
+            val taken = ArrayList<RectF>()
+            // Named ones first: their labels win the room.
+            for (pl in places.sortedByDescending { it.strong }) {
+                map.projection.toPixels(pl.at, p)
+                val x = p.x.toFloat(); val y = p.y.toFloat()
+                c.drawCircle(x, y, 8 * density, base)
+                if (pl.strong) c.drawCircle(x, y, 6 * density, fill) else c.drawCircle(x, y, 5 * density, ring)
+                val name = shortName(pl.name)
+                // To the right of its dot, or to the left where the map's buttons or edge would cover it.
+                val wide = text.measureText(name)
+                val left = if (x + 11 * density + wide <= map.width - 64 * density) x + 11 * density else x - 11 * density - wide
+                val box = RectF(left, y - 10 * density, left + wide, y + 8 * density)
+                if (taken.any { RectF.intersects(it, box) }) continue
+                taken += box
+                c.drawText(name, left, y + 5 * density, halo)
+                c.drawText(name, left, y + 5 * density, text)
+            }
+        }
+
+        override fun onSingleTapConfirmed(e: MotionEvent, map: MapView): Boolean {
+            val near = places.map { pl -> map.projection.toPixels(pl.at, p); pl to kotlin.math.hypot(p.x - e.x, p.y - e.y) }.minByOrNull { it.second }
+            if (near != null && near.second <= 24 * density) { onPlace(near.first.id); return true }
+            val at = map.projection.fromPixels(e.x.toInt(), e.y.toInt()) as GeoPoint
+            val hit = lines.lastOrNull { it.first.isCloseTo(at, 14.0 * density, map) } ?: return false
+            onLine(hit.second.source)
+            return true
+        }
+    }
+}

@@ -5,10 +5,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import es.makensi.hdyn.core.analysis.SavedView
 import es.makensi.hdyn.core.battery.PowerLevel
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+
+const val MAX_VIEWS = 30
 
 /**
  * Settings that change behaviour. Additive by construction: a new field has a default and old
@@ -58,6 +61,8 @@ data class Settings(
     val introDone: Boolean = false,
     /** When the user wants to be there, by route key: minutes of the day. */
     val arriveBy: Map<String, Int> = emptyMap(),
+    /** Ways of looking at the trips the user kept (Explore), newest last, at most [MAX_VIEWS]. */
+    val views: List<SavedView> = emptyList(),
 ) {
     /** Minutes of GPS a day (unplugged) before the service falls back to Wi-Fi/cell positions. */
     val gpsBudgetMin: Int get() = power.gpsBudgetMin

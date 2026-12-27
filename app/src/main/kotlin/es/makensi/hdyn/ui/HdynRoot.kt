@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Settings
@@ -45,7 +46,7 @@ import es.makensi.hdyn.ui.settings.SettingsScreen
 import es.makensi.hdyn.ui.theme.Motion
 import es.makensi.hdyn.ui.trip.TripDetailScreen
 
-enum class Tab { HOME, TRIPS, PLACES, SETTINGS }
+enum class Tab { HOME, EXPLORE, TRIPS, PLACES, SETTINGS }
 
 /** Detail screens over the tabs; a plain stack, popped by back. */
 sealed interface Detail {
@@ -64,6 +65,8 @@ sealed interface Detail {
 class Nav {
     val stack = mutableStateListOf<Detail>()
     fun open(d: Detail) { stack += d }
+    /** Set by the root: a detail or Home sends the user to another tab. */
+    var openTab: (Tab) -> Unit = {}
     fun back() { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
 }
 
@@ -71,6 +74,7 @@ class Nav {
 fun HdynRoot() {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     val nav = remember { Nav() }
+    nav.openTab = { nav.stack.clear(); tab = it }
     // A point shared into HDYN is handled by the Places screen: go there.
     val shared by LocalContext.current.container.sharedPoints.flow.collectAsState()
     LaunchedEffect(shared) { if (shared != null) { nav.stack.clear(); tab = Tab.PLACES } }
@@ -98,6 +102,7 @@ fun HdynRoot() {
             if (top == null) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     item(Tab.HOME, tab, Icons.Outlined.Home, R.string.tab_home) { tab = it }
+                    item(Tab.EXPLORE, tab, Icons.Outlined.Map, R.string.tab_explore) { tab = it }
                     item(Tab.TRIPS, tab, Icons.Outlined.Route, R.string.tab_trips) { tab = it }
                     item(Tab.PLACES, tab, Icons.Outlined.Place, R.string.tab_places) { tab = it }
                     item(Tab.SETTINGS, tab, Icons.Outlined.Settings, R.string.tab_settings) { tab = it }
@@ -113,13 +118,14 @@ fun HdynRoot() {
             ) { target ->
                 saved.SaveableStateProvider(if (target is Detail) target.key else "tab:$target") { when (target) {
                     Tab.HOME -> HomeScreen(nav)
+                    Tab.EXPLORE -> es.makensi.hdyn.ui.explore.ExploreScreen(nav)
                     Tab.TRIPS -> TripsScreen(nav)
                     Tab.PLACES -> PlacesScreen(nav)
                     Tab.SETTINGS -> SettingsScreen(nav)
                     is Detail.TripD -> TripDetailScreen(target.id, onBack = nav::back)
                     is Detail.RouteD -> RouteDetailScreen(target.from, target.to, nav)
                     Detail.Steps -> es.makensi.hdyn.ui.steps.StepsScreen(onBack = nav::back)
-                    is Detail.PlaceD -> es.makensi.hdyn.ui.places.PlaceDetailScreen(target.id, onBack = nav::back)
+                    is Detail.PlaceD -> es.makensi.hdyn.ui.places.PlaceDetailScreen(target.id, nav)
                     Detail.Backup -> es.makensi.hdyn.ui.settings.BackupScreen(onBack = nav::back)
                     Detail.Updates -> es.makensi.hdyn.ui.settings.UpdatesScreen(onBack = nav::back)
                     Detail.Diagnostics -> es.makensi.hdyn.ui.settings.DiagnosticsRoute(onBack = nav::back)
@@ -137,6 +143,6 @@ private fun androidx.compose.foundation.layout.RowScope.item(
         selected = t == current,
         onClick = { onSelect(t) },
         icon = { Icon(icon, contentDescription = null) },
-        label = { Text(stringResource(label)) },
+        label = { Text(stringResource(label), maxLines = 1) },
     )
 }
