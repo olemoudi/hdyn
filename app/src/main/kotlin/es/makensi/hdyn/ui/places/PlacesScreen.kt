@@ -1,5 +1,6 @@
 package es.makensi.hdyn.ui.places
 
+import es.makensi.hdyn.core.geo.Geo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.size
@@ -362,7 +363,7 @@ private fun PlaceDialog(p: Place, isNew: Boolean, onDismiss: () -> Unit, onGone:
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(p.name ?: "") }
     var kind by remember { mutableStateOf(p.kind) }
-    var radius by remember { mutableFloatStateOf(p.radiusM.toFloat().coerceIn(80f, 400f)) }
+    var radius by remember { mutableFloatStateOf(p.radiusM.toFloat().coerceIn(Places.MIN_RADIUS_M.toFloat(), 400f)) }
     var confirmRemove by remember { mutableStateOf(false) }
     // Asked in the same dialog, in place of the form (which keeps what was typed), never in a second one over it.
     if (confirmRemove) {
@@ -384,7 +385,16 @@ private fun PlaceDialog(p: Place, isNew: Boolean, onDismiss: () -> Unit, onGone:
                     FilterChip(selected = kind == PlaceKind.OTHER, onClick = { kind = PlaceKind.OTHER }, label = { Text(stringResource(R.string.kind_other)) })
                 }
                 Text(stringResource(R.string.place_radius, radius.toInt()), style = MaterialTheme.typography.bodyMedium)
-                Slider(value = radius, onValueChange = { radius = it }, valueRange = 80f..400f, steps = 15)
+                Slider(value = radius, onValueChange = { radius = it }, valueRange = Places.MIN_RADIUS_M.toFloat()..400f, steps = 15)
+                // Said before saving: another place of the user's becomes part of this one.
+                val twin = remember(kind) {
+                    val draft = p.copy(kind = kind, anchor = true)
+                    c.knowledge.value.places.filter { it.anchor && Places.same(draft, it) }.minByOrNull { Geo.distanceM(p.lat, p.lon, it.lat, it.lon) }
+                }
+                if (twin != null) Text(
+                    stringResource(R.string.place_same, distance(Geo.distanceM(p.lat, p.lon, twin.lat, twin.lon).toInt()), placeName(twin)),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary,
+                )
                 OutlinedButton(onClick = { onOpenMap(p.copy(name = name.trim().ifBlank { null }, kind = kind, radiusM = radius.toInt())) }) {
                     Icon(Icons.Outlined.Map, null, modifier = Modifier.padding(end = Spacing.s))
                     Text(stringResource(R.string.place_on_map))

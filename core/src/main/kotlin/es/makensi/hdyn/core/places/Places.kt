@@ -8,12 +8,14 @@ import java.time.Instant
 import java.time.ZoneId
 
 object Places {
+    /** The smallest circle a place can have. */
+    const val MIN_RADIUS_M = 80
     /** A learnt place catches stays this close to its centre. */
     const val AUTO_RADIUS_M = 120
     /** Visits before a learnt place counts as one of "your places" (shown, routes made to it). */
     const val FREQUENT_VISITS = 2
     private const val HOUR_OF_WEEK = 168
-    private const val HOUR_CAP_MIN = 60 * 500
+    internal const val HOUR_CAP_MIN = 60 * 500
 
     /** The place a position belongs to: inside its radius, nearest centre first; ignored ones never. */
     fun match(places: List<Place>, lat: Double, lon: Double): Place? =
@@ -23,6 +25,18 @@ object Places {
             .filter { (p, d) -> d <= p.radiusM }
             .minByOrNull { (p, d) -> d - if (p.anchor) 1_000 else 0 } // an anchor wins a tie with a learnt place
             ?.first
+
+    /**
+     * Two records of one place (the owner's rule, 2026-12-27): centres closer than the smallest circle there is. When
+     * HDYN found one of them by itself, closer than the smaller of their circles; two the user saved each with its own
+     * circle are taken at their word beyond [MIN_RADIUS_M]. Home and work are never one, however close.
+     */
+    fun same(a: Place, b: Place): Boolean {
+        if (a.id == b.id || a.ignored || b.ignored) return false
+        if (a.kind != b.kind && a.kind != PlaceKind.OTHER && b.kind != PlaceKind.OTHER) return false
+        val within = if (a.anchor && b.anchor) MIN_RADIUS_M else maxOf(MIN_RADIUS_M, minOf(a.radiusM, b.radiusM))
+        return Geo.distanceM(a.lat, a.lon, b.lat, b.lon) < within
+    }
 
     fun isKnown(p: Place): Boolean = p.anchor || p.visits >= FREQUENT_VISITS
 

@@ -84,6 +84,12 @@ Anchors (user) and learnt places (every trip end creates or joins one; centre dr
 learnt place is "known" from 2 visits. Stays fill a 168-bucket hour-of-week histogram; from it HDYN guesses
 home (nights) and work (weekday hours) and asks once.
 
+**One place, one record** (`PlaceMerge`, the owner's rule, 2026-12-27): centres closer than 80 m, the smallest circle there is, are the
+same place; when HDYN learnt one of the two by itself, closer than the smaller of their circles. Joined when a place is saved (the
+dialog says so first when the other is also the user's; what was just saved wins) and in the regular maintenance, for learnt centres
+that drift and older data. Visits, hours, trips and trials add up; route keys and views in the settings follow the id that stays.
+Home and work are never joined, nor "not a place" ones.
+
 Adding an anchor: where the phone is (one fix), on the map, or from text. **Text** — "Share → HDYN" from any
 map app (`ACTION_SEND`), a `geo:` link (`ACTION_VIEW`), or pasted — goes through `core/geo/GeoLinks`
 (geo URIs, Google/OSM/Apple URLs, bare decimals; Google's `!3d!4d` place beats its `@` camera). A short

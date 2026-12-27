@@ -2,6 +2,7 @@ import sys, html
 # Generates res/values/strings_ui.xml and res/values-es/strings_ui.xml (one table, en + es).
 # Usage: python3 -I tools/strings/gen_strings_ui.py app/src/main/res/values/strings_ui.xml app/src/main/res/values-es/strings_ui.xml
 S = [
+("place_same", "%1$s from %2$s: they will be one place, with this name.", "A %1$s de %2$s: serán un solo lugar, con este nombre."),
 ("news_title", "What's new", "Novedades"),
 ("backup_undo", "Undo the last restore", "Deshacer la última restauración"),
 ("backup_undo_body", "Trips and places go back to what they were before restoring; what is here now is set aside. Steps and settings do not change.", "Los viajes y lugares vuelven a como estaban antes de restaurar, y lo de ahora queda apartado. Los pasos y los ajustes no cambian."),

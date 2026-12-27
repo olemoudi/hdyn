@@ -168,7 +168,7 @@ data class Place(
     val radiusM: Int = 120,
     val name: String? = null,
     val kind: PlaceKind = PlaceKind.OTHER,
-    /** Set (or confirmed) by the user: never moved or merged by learning. */
+    /** Set (or confirmed) by the user: never moved by learning, and what is joined to it takes its name ([es.makensi.hdyn.core.places.PlaceMerge]). */
     val anchor: Boolean = false,
     val visits: Int = 0,
     val stayMinutes: Long = 0,

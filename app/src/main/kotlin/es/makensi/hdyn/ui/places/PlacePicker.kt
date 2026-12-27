@@ -95,7 +95,7 @@ fun PlacePicker(
     val scope = rememberCoroutineScope()
     val settings by c.settings.flow.collectAsState()
     var pin by remember { mutableStateOf(initial?.let { GeoPoint(it.lat, it.lon) }) }
-    var radius by remember { mutableFloatStateOf((initial?.radiusM ?: 150).toFloat().coerceIn(80f, 400f)) }
+    var radius by remember { mutableFloatStateOf((initial?.radiusM ?: 150).toFloat().coerceIn(es.makensi.hdyn.core.places.Places.MIN_RADIUS_M.toFloat(), 400f)) }
     var here by remember { mutableStateOf<GeoPoint?>(null) }
     var locating by remember { mutableStateOf(false) }
     var recenter by remember { mutableIntStateOf(0) }
@@ -170,7 +170,7 @@ fun PlacePicker(
                     // Well inside the screen and out of the system back gesture: at the edge the thumb could not be
                     // dragged to the smallest radius (the finger hit the phone's frame first).
                     Slider(
-                        value = radius, onValueChange = { radius = it }, valueRange = 80f..400f, steps = 15,
+                        value = radius, onValueChange = { radius = it }, valueRange = es.makensi.hdyn.core.places.Places.MIN_RADIUS_M.toFloat()..400f, steps = 15,
                         modifier = Modifier.padding(horizontal = 48.dp).systemGestureExclusion(),
                     )
                     Button(

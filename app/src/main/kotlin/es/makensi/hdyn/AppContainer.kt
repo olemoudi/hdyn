@@ -1,5 +1,6 @@
 package es.makensi.hdyn
 
+import es.makensi.hdyn.core.places.PlaceMerge
 import es.makensi.hdyn.diag.Cpu
 import es.makensi.hdyn.diag.Issue
 import es.makensi.hdyn.data.StorageUse
@@ -300,7 +301,28 @@ class AppContainer(val app: Application) {
         return Naming.suggestions(k, zone, System.currentTimeMillis(), settings.value.dismissedInsights, here)
     }
 
-    suspend fun saveAnchor(p: Place) = knowledge.update { KnowledgeOps.upsertAnchor(it, p) }
+    /** Saved, and joined with whatever turns out to be the same place. */
+    suspend fun saveAnchor(p: Place) = joinPlaces { k ->
+        val isNew = k.places.none { it.id == p.id }
+        val m = PlaceMerge.merge(KnowledgeOps.upsertAnchor(k, p), saved = p.id, isNew = isNew)
+        if (m.renamed.isEmpty()) m else m.copy(knowledge = KnowledgeOps.relink(m.knowledge))
+    }
+
+    private suspend fun joinPlaces(f: (Knowledge) -> PlaceMerge.Merged) {
+        var gone = emptyMap<String, String>()
+        knowledge.update { k -> f(k).also { gone = it.renamed }.knowledge }
+        if (gone.isEmpty()) return
+        DiagLog.i("Places", "joined as the same place: ${gone.entries.joinToString { "${it.key}→${it.value}" }}")
+        settings.update { s ->
+            s.copy(
+                arriveBy = s.arriveBy.mapKeys { PlaceMerge.rename(it.key, gone) },
+                views = s.views.map { PlaceMerge.rename(it, gone) },
+                dismissedInsights = s.dismissedInsights.map { PlaceMerge.rename(it, gone) }.toSet(),
+                notifiedInsights = s.notifiedInsights.map { PlaceMerge.rename(it, gone) }.distinct(),
+            )
+        }
+    }
+
     suspend fun updatePlace(p: Place) = knowledge.update { KnowledgeOps.updatePlace(it, p) }
     suspend fun removePlace(id: String) = knowledge.update { KnowledgeOps.removePlace(it, id) }
     suspend fun nameVariant(key: String, name: String?) = knowledge.update {
@@ -335,6 +357,9 @@ class AppContainer(val app: Application) {
             DiagLog.i("Maintain", "vehicle trips judged again: ${after.trips.zip(before.trips).count { (a, b) -> a.mode != b.mode }} changed")
             prefs.edit().putBoolean("vehiclesRejudged2", true).apply()
         }
+        // Learnt centres drift, and older versions kept neighbours apart.
+        knowledge.ensureLoaded()
+        joinPlaces { PlaceMerge.merge(it) }
         val today = java.time.LocalDate.now().toString()
         if (prefs.getString("compactedOn", null) == today) return
         knowledge.ensureLoaded()
