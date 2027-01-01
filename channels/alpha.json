@@ -1,13 +1,13 @@
 {
-  "versionCode": 18,
-  "versionName": "0.1.17-alpha",
-  "tag": "v0.1.17-alpha",
-  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.17-alpha/hdyn.apk",
-  "assetId": 953443734,
-  "size": 2424854,
-  "sha256": "92f1147a32495387d44f50620f3cde3cd4d74511ad26f81c3dc13e71c439fcdc",
+  "versionCode": 19,
+  "versionName": "0.1.18-alpha",
+  "tag": "v0.1.18-alpha",
+  "apk": "https://github.com/olemoudi/hdyn/releases/download/v0.1.18-alpha/hdyn.apk",
+  "assetId": 986356689,
+  "size": 2425034,
+  "sha256": "7bb89e7cecb91f191c05888a5f07deb09ec17a1d66c74802549f96e1dc315ee4",
   "notes": {
-    "es": "Dos lugares a menos de 80 m se consideran el mismo y se unen solos, con sus visitas, horas y viajes. Si el otro también es tuyo, HDYN te lo dice antes de guardar. Casa y trabajo nunca se unen.",
-    "en": "Two places less than 80 m apart count as the same one and are joined on their own, with their visits, hours and trips. If the other is also yours, HDYN tells you before saving. Home and work are never joined."
+    "es": "Las carreras se detectan mejor: HDYN las nota antes, las cuenta desde el principio aunque pares en los semáforos, y ya no descarta las que empiezan y acaban en casa cuando la posición es poco precisa.",
+    "en": "Runs are detected better: HDYN notices them sooner, counts them from the start even if you stop at traffic lights, and no longer discards those that begin and end at home when positions are imprecise."
   }
 }
