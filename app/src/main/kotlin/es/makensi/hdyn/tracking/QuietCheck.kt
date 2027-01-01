@@ -9,6 +9,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import es.makensi.hdyn.container
 import es.makensi.hdyn.core.detect.Phase
+import es.makensi.hdyn.core.detect.TripDetector
 import es.makensi.hdyn.diag.DiagLog
 import java.util.concurrent.TimeUnit
 
@@ -27,12 +28,22 @@ class QuietCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
         val fix = OneShotFix.get(applicationContext, maxCacheAgeMs = FRESH_MS, maxUpdateAgeMs = FRESH_MS)
         c.ledger.add(netS = FIX_COST_S)
         if (fix != null) tracker.onFixes(listOf(fix), "quiet-check") else DiagLog.i("Check", "no position")
+        if (inputData.getBoolean(KEY_RUNNING, false)) {
+            // Laps near the door are not far enough yet: look again while it lasts. Never counted for the back-off.
+            if (TripDetector.runningAtStay(tracker.state.value, System.currentTimeMillis())) nextRunning(applicationContext)
+            else if (tracker.state.value.phase != Phase.MOVING) DiagLog.i("Check", "running checks ended: still at the stay")
+            return Result.success()
+        }
         if (last && tracker.state.value.phase != Phase.MOVING) tracker.probeFoundNothing()
         return Result.success()
     }
 
     companion object {
         private const val KEY_LAST = "last"
+        private const val KEY_RUNNING = "running"
+        private const val RUNNING = "quiet-check-running"
+        private const val RUNNING_FIRST_S = 30L
+        private const val RUNNING_EVERY_S = 120L
         private const val FRESH_MS = 15_000L
         private const val FIX_COST_S = 10L
         private val DELAYS_S = listOf(30L, 120L, 300L)
@@ -47,6 +58,21 @@ class QuietCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
         }
 
         fun stoodStill(ctx: Context) { WorkManager.getInstance(ctx).cancelUniqueWork(GOES_ON) }
+
+        private fun running(delayS: Long) = OneTimeWorkRequestBuilder<QuietCheckWorker>()
+            .setInitialDelay(delayS, TimeUnit.SECONDS).setInputData(workDataOf(KEY_RUNNING to true)).build()
+
+        /** One Wi-Fi/cell position every 2 minutes for as long as the phone says running (at most 2 h) and no departure is seen. */
+        fun startRunning(ctx: Context) {
+            DiagLog.i("Check", "running: checks while it lasts")
+            ctx.container.ledger.add(probes = 1)
+            WorkManager.getInstance(ctx).enqueueUniqueWork(RUNNING, ExistingWorkPolicy.KEEP, running(RUNNING_FIRST_S))
+        }
+
+        /** Appended: this is called from the check before, still under way, which KEEP would take for the next one. */
+        private fun nextRunning(ctx: Context) {
+            WorkManager.getInstance(ctx).enqueueUniqueWork(RUNNING, ExistingWorkPolicy.APPEND_OR_REPLACE, running(RUNNING_EVERY_S))
+        }
 
         /**
          * [strong] (a vehicle, the geofence) starts the checks over. Walking joins the ones under way, so pacing

@@ -6,7 +6,7 @@ Lessons taken from rwilco (battery) and znhr (reliability).
 | State | What runs | Cost |
 |---|---|---|
 | At a stay | Geofence EXIT r=150 m around the stay (Play Services), activity transitions (WALKING/RUNNING/ON_BICYCLE/IN_VEHICLE/STILL enter), watchdog every 30 min (cached position, else one Wi-Fi/cell fix) | ~0: no GPS, no polling |
-| Something said "moving" | `QuietCheckWorker`: up to 3 single Wi-Fi/cell positions (30 s, 2 min, 5 min), **no service, so no notification** | tiny; after 2 empty rounds in an hour, a walking event gets one position 3 min later instead, and only if the walking has not stopped by then (ignoring it missed 5 real departures in 2 days, 0.1.8) |
+| Something said "moving" | `QuietCheckWorker`: up to 3 single Wi-Fi/cell positions (30 s, 2 min, 5 min), **no service, so no notification** | tiny; after 2 empty rounds in an hour, a walking event gets one position 3 min later instead, and only if the walking has not stopped by then (ignoring it missed 5 real departures in 2 days, 0.1.8). RUNNING never backs off: one position after 30 s and then every 2 min while the phone says running (≤ 2 h) |
 | Departure confirmed | `TrackingService`: GPS every 10 s until arrival; no fix for 3 min (metro) → Wi-Fi/cell every 30 s; off the charger, below 20 % battery or past the daily GPS budget → Wi-Fi/cell only (looked at every minute: plugging in brings GPS back) | the only real cost, bounded by `gpsBudgetMin` and logged per day in `BatteryLedger` |
 
 **Quiet by default** (the owner, 2026-12-23): HDYN notifies to suggest something relevant, nothing else. The one
@@ -29,7 +29,13 @@ A pure state machine over fixes (accuracy ≤ 150 m): UNKNOWN → STAYING → MO
   accuracy < 0.35 m/s, so a slow walk that turns round is not a stay), lasting 3 min at a known place /
   5 min elsewhere. **Dated** to the first fix of that run near its centre. Waiting longer to be sure never
   changes a measured duration.
-- Coming back where it left (< 250 m): a loop, kept if the path was ≥ 500 m (walks, runs, errands).
+- Coming back where it left (< 250 m): a loop, kept if the path was ≥ 500 m (walks, runs, errands). The path is measured in
+  **hops** (`pathLengthM`): to the next fix farther than 1.5 × both fixes' doubt (25 m at least). Until 0.1.17 each step lost
+  the doubt, so with positions every 5 s and ±18 m a whole run measured 0 m and was thrown away as a wander (`RunDetectionTest`).
+- **A run** (the phone says RUNNING): laps of a track fit in the stay radius, so a stay also needs no hops; a STILL of < 1 min
+  between two RUNNING (kerbs) is the same run; the departure is dated from its first stride even if a fix up to 10 min
+  later was still near the stay (`DetectorState.runSince`). Indoors on a treadmill nothing departs: steps only.
+- A trip thrown away logs what was measured: `path= far= fixes= acc=median/p90 ran=`.
 - No fix for 30 min while moving ends the trip at the last fix, excluded from statistics by default.
 - A stop shorter than 12 min at an unknown spot followed by more travel is merged into one trip
   (`KnowledgeOps.merge`): a bus stop, a platform, a quick errand.

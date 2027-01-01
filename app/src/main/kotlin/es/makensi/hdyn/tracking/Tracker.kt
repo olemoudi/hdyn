@@ -130,8 +130,13 @@ class Tracker(
         val moving = events.lastOrNull { it.enter && it.activity != Activity.STILL } ?: return@withLock
         if (s.phase == Phase.MOVING) return@withLock
         val now = System.currentTimeMillis()
+        if (moving.activity == Activity.RUNNING) {
+            // Nobody runs about the house: no back-off. Treated as walking, a run went unseen for 18 minutes (0.1.17).
+            if (TripDetector.runningAtStay(s, now)) QuietCheckWorker.startRunning(ctx)
+            return@withLock
+        }
         while (emptyProbes.isNotEmpty() && now - emptyProbes.first() > PROBE_BACKOFF_WINDOW_MS) emptyProbes.removeFirst()
-        val onFoot = moving.activity == Activity.WALKING || moving.activity == Activity.RUNNING
+        val onFoot = moving.activity == Activity.WALKING
         if (onFoot && emptyProbes.size >= PROBE_BACKOFF_COUNT) {
             // Ignoring it altogether missed real departures after an hour of pacing about (0.1.8).
             DiagLog.i("Tracker", "walking after ${emptyProbes.size} empty checks in the last hour: one look if it goes on")
@@ -181,7 +186,7 @@ class Tracker(
                 TrackingService.stop(ctx, "arrived")
             }
             is DetectorEvent.Cancelled -> {
-                DiagLog.i("Tracker", "trip cancelled: ${e.why}")
+                DiagLog.i("Tracker", "trip cancelled: ${e.why} ${e.detail}")
                 TrackingService.stop(ctx, "cancelled:${e.why}")
             }
             is DetectorEvent.StayChanged -> Fences.armStay(ctx, e.lat, e.lon)

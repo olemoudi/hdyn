@@ -1,6 +1,8 @@
 package es.makensi.hdyn.core.detect
 
+import es.makensi.hdyn.core.geo.Geo
 import es.makensi.hdyn.core.model.ActivityEvent
+import es.makensi.hdyn.core.model.Activity
 import es.makensi.hdyn.core.model.Fix
 import es.makensi.hdyn.core.model.Knowledge
 import es.makensi.hdyn.core.model.KnowledgeOps
@@ -39,12 +41,21 @@ data class EngineOut(
  * Detector + journal + builder + knowledge: the one path every position takes, on the phone
  * and in the simulator alike.
  */
-/** Path length of trusted fixes, each step less the fixes' doubt (jitter is not distance). */
+/**
+ * Path length of trusted fixes, in hops: from one fix to the next that is farther than both fixes' doubt can explain.
+ * Jitter never gets that far, and steps shorter than the doubt (a runner's, every 5 s) add up instead of counting
+ * nothing: until 0.1.17 each step lost the doubt, and a whole run could measure 0 m. Cuts corners, so a little short.
+ */
 fun pathLengthM(fixes: List<Fix>): Double {
-    val good = fixes.filter { it.accM <= 50f }.sortedBy { it.t }
-    return good.zipWithNext { a, b ->
-        maxOf(0.0, es.makensi.hdyn.core.geo.Geo.distanceM(a.lat, a.lon, b.lat, b.lon) - (a.accM + b.accM) / 2.0)
-    }.sum()
+    val good = fixes.filter { it.accM <= TripDetector.HOP_MAX_ACC_M }.sortedBy { it.t }
+    var from = good.firstOrNull() ?: return 0.0
+    var sum = 0.0
+    for (f in good) {
+        val d = Geo.distanceM(from.lat, from.lon, f.lat, f.lon)
+        if (d <= maxOf(TripDetector.HOP_MIN_M, TripDetector.HOP_DOUBTS * (from.accM + f.accM))) continue
+        sum += d; from = f
+    }
+    return sum
 }
 
 /** Loops shorter than this (out and back) are not kept. */
@@ -71,12 +82,25 @@ class Engine(
 
     fun onTick(s: DetectorState, k: Knowledge, now: Long): EngineOut = handle(s, TripDetector.onTick(s, now), k, null)
 
+    /** What a trip thrown away looked like, for the log: no positions. */
+    private fun measured(trip: OpenTrip): String {
+        val f = journal.fixes()
+        val acc = f.map { it.accM }.sorted()
+        val far = f.maxOfOrNull { Geo.distanceM(trip.fromLat, trip.fromLon, it.lat, it.lon) } ?: 0.0
+        return "path=${pathLengthM(f).toInt()}m far=${far.toInt()}m fixes=${f.size} acc=${acc.getOrNull(acc.size / 2)?.toInt()}/${acc.getOrNull(acc.size * 9 / 10)?.toInt()}m " +
+            "ran=${journal.activities().any { it.activity == Activity.RUNNING }}"
+    }
+
     private fun handle(before: DetectorState, step: Step, k0: Knowledge, startingFix: Fix?): EngineOut {
         var k = k0
         var trip: Trip? = null
         val events = step.events.map { e ->
             // A loop counts only if it really went somewhere: a lap of the house is not a walk.
-            if (e is DetectorEvent.Ended && e.loop && pathLengthM(journal.fixes()) < LOOP_MIN_PATH_M) DetectorEvent.Cancelled("wander") else e
+            when {
+                e is DetectorEvent.Ended && e.loop && pathLengthM(journal.fixes()) < LOOP_MIN_PATH_M -> DetectorEvent.Cancelled("wander", measured(e.trip))
+                e is DetectorEvent.Cancelled && before.trip != null -> e.copy(detail = measured(before.trip))
+                else -> e
+            }
         }
         for (e in events) when (e) {
             is DetectorEvent.Started -> {

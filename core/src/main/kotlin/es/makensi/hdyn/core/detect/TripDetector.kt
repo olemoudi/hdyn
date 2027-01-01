@@ -48,6 +48,8 @@ data class DetectorState(
     val lastFixAt: Long? = null,
     /** The latest activity entered: given to the trip builder with the trip's own. */
     val lastActivity: ActivityEvent? = null,
+    /** While staying: when the run under way began, brief halts included; null if not running. */
+    val runSince: Long? = null,
 )
 
 sealed interface DetectorEvent {
@@ -62,7 +64,7 @@ sealed interface DetectorEvent {
         /** It came back where it left (a walk, a run, an errand round the block). */
         val loop: Boolean = false,
     ) : DetectorEvent
-    data class Cancelled(val why: String) : DetectorEvent
+    data class Cancelled(val why: String, /** What was measured, for the log. */ val detail: String = "") : DetectorEvent
     /** The stay the phone is at changed: re-arm the geofence around it. */
     data class StayChanged(val lat: Double, val lon: Double) : DetectorEvent
 }
@@ -103,15 +105,37 @@ object TripDetector {
     private const val FAST_MPS = 30.0
     /** Mean speed, net of fix doubt, below which a run of fixes is standing still. */
     const val STAY_MAX_MPS = 0.35
+    /** Fixes this far apart, and this many times their joint doubt, are movement and not jitter ([pathLengthM]). */
+    const val HOP_MIN_M = 25.0
+    const val HOP_DOUBTS = 1.5
+    const val HOP_MAX_ACC_M = 100f
+    /** "Still" for less than this between two "running" is a kerb or a slip of the sensor: the same run. */
+    const val RUN_PAUSE_MS = 60_000L
+    /** A run seen at the stay this long after it began was still round the corner; later, it is another story. */
+    const val RUN_NEAR_MS = 10 * 60_000L
+    /** Nobody runs longer without the phone saying anything else: then it is stuck. */
+    private const val RUN_MAX_MS = 2 * 3_600_000L
+
+    /** The phone says running, and no departure has been seen yet. */
+    fun runningAtStay(s: DetectorState, now: Long): Boolean =
+        s.phase == Phase.STAYING && s.lastActivity?.activity == Activity.RUNNING && now - s.lastActivity.t in -CLOCK_SLACK_MS..RUN_MAX_MS
 
     fun onActivity(s: DetectorState, e: ActivityEvent): DetectorState {
         if (!e.enter) return s
         val withLast = s.copy(lastActivity = e)
         if (s.phase == Phase.MOVING) return withLast
         // Still again (pottering about at home, then sitting down): that motion was no departure.
+        // A run is kept for a moment: the phone says "still" at every kerb, for seconds.
         if (e.activity == Activity.STILL) return withLast.copy(motionHintAt = null)
+        val last = s.lastActivity
+        val halted = last?.activity == Activity.STILL
+        val runSince = when {
+            e.activity == Activity.RUNNING -> s.runSince?.takeIf { !halted || e.t - last!!.t <= RUN_PAUSE_MS } ?: e.t
+            halted -> null
+            else -> s.runSince
+        }
         // The first motion since standing still dates a departure: walking out, then the car.
-        return withLast.copy(motionHintAt = s.motionHintAt ?: e.t)
+        return withLast.copy(motionHintAt = s.motionHintAt ?: e.t, runSince = runSince)
     }
 
     /**
@@ -141,7 +165,7 @@ object TripDetector {
         // A trip timed by two clocks has no duration worth keeping.
         if (s.phase == Phase.MOVING) return DetectorState()
         return s.copy(
-            lastFixAt = now, motionHintAt = null, lastActivity = null,
+            lastFixAt = now, motionHintAt = null, lastActivity = null, runSince = null,
             stay = s.stay?.let { it.copy(since = min(it.since, now), lastSeen = min(it.lastSeen, now)) },
         )
     }
@@ -194,7 +218,13 @@ object TripDetector {
         val travelled = d / max(WALK_MPS, (fix.speedMps ?: 0f).toDouble())
         val start: Long
         val uncertaintyS: Int
-        if (hint != null && hint >= lastSeen - 60_000 && hint <= fix.t) {
+        // Running round the corner is the run already, so a fix near the stay does not put its beginning off.
+        val run = s.runSince?.takeIf { it <= fix.t && it >= lastSeen - RUN_NEAR_MS && fix.t - it <= HINT_MAX_AGE_MS &&
+            (s.lastActivity?.activity != Activity.STILL || fix.t - s.lastActivity.t <= RUN_PAUSE_MS) }
+        if (run != null) {
+            start = max(min(run, hint ?: run), stay.since)
+            uncertaintyS = 60
+        } else if (hint != null && hint >= lastSeen - 60_000 && hint <= fix.t) {
             start = max(hint, lastSeen)
             uncertaintyS = 60
         } else {
@@ -206,7 +236,7 @@ object TripDetector {
         }
         val trip = OpenTrip(start, uncertaintyS, stay.lat, stay.lon, seenAt = lastSeen)
         return Step(
-            s.copy(phase = Phase.MOVING, trip = trip, recent = listOf(fix), motionHintAt = null),
+            s.copy(phase = Phase.MOVING, trip = trip, recent = listOf(fix), motionHintAt = null, runSince = null),
             listOf(DetectorEvent.Started(start, uncertaintyS)),
         )
     }
@@ -215,7 +245,7 @@ object TripDetector {
         val trip = s.trip ?: return Step(s.copy(phase = Phase.UNKNOWN))
         val recent = (s.recent + fix).filter { fix.t - it.t <= RECENT_WINDOW_MS }
         val next = s.copy(recent = recent)
-        val stay = trailingStay(recent) ?: return checkLimits(next, trip, fix)
+        val stay = trailingStay(recent, running = s.lastActivity?.activity == Activity.RUNNING) ?: return checkLimits(next, trip, fix)
         val needed = if (knownPlaceAt(stay.lat, stay.lon)) DWELL_KNOWN_MS else DWELL_UNKNOWN_MS
         if (stay.lastSeen - stay.since < needed) return checkLimits(next, trip, fix)
         val end = stay.since
@@ -238,9 +268,10 @@ object TripDetector {
      * The longest run of trusted fixes at the end of [recent] that all lie within the stay
      * radius of their own centre; null if fewer than two. Its arrival ([StayAnchor.since]) is
      * the first fix of the run already close to the centre, so a slow approach is not counted
-     * as staying.
+     * as staying. While the phone says [running], laps of a track or a square also fit in the radius, in
+     * steps shorter than the fixes' doubt: hops tell them from standing ([pathLengthM]).
      */
-    internal fun trailingStay(recent: List<Fix>): StayAnchor? {
+    internal fun trailingStay(recent: List<Fix>, running: Boolean = false): StayAnchor? {
         val good = recent.filter { it.accM <= 100f }
         if (good.size < 2) return null
         var bestStart = -1
@@ -259,12 +290,17 @@ object TripDetector {
         var run = good.subList(bestStart, good.size)
         // Inside the radius is not enough: a slow walk that turns round spends minutes in it.
         // Standing means the fixes barely move once their own doubt is taken off.
-        while (run.size >= 2 && drift(run) > STAY_MAX_MPS) run = run.subList(1, run.size)
+        while (run.size >= 2 && (drift(run) > STAY_MAX_MPS || (running && hopSpeed(run) > STAY_MAX_MPS))) run = run.subList(1, run.size)
         if (run.size < 2) return null
         val cLat = run.sumOf { it.lat } / run.size
         val cLon = run.sumOf { it.lon } / run.size
         val arrival = run.firstOrNull { Geo.distanceM(cLat, cLon, it.lat, it.lon) <= max(40.0, it.accM.toDouble()) } ?: run.first()
         return StayAnchor(cLat, cLon, arrival.t, run.last().t)
+    }
+
+    private fun hopSpeed(run: List<Fix>): Double {
+        val span = (run.last().t - run.first().t) / 1000.0
+        return if (span <= 0) 0.0 else pathLengthM(run) / span
     }
 
     /** Mean speed over a run of fixes, each step's distance less the two fixes' mean accuracy. */

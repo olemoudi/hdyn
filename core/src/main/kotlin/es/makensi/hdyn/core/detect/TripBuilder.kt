@@ -208,6 +208,8 @@ object TripBuilder {
             val act = activityAt(b.t, sorted)
             val label = when {
                 gap && v >= GAP_VEHICLE_MPS -> Label.VEHICLE
+                // A runner's step is often shorter than the fixes' doubt: the phone's word and the bare speed settle it.
+                !gap && act == Activity.RUNNING && d / (dt / 1000.0) in RUN_MIN_MPS..RUN_MAX_MPS -> Label.RUN
                 v < STILL_MPS -> Label.STILL
                 act == Activity.RUNNING && d / (dt / 1000.0) in (if (gap) RUN_MIN_MPS else 0.0)..RUN_MAX_MPS -> Label.RUN
                 act == Activity.IN_VEHICLE && v > 1.5 -> Label.VEHICLE
