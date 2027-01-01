@@ -50,6 +50,8 @@ data class DetectorState(
     val lastActivity: ActivityEvent? = null,
     /** While staying: when the run under way began, brief halts included; null if not running. */
     val runSince: Long? = null,
+    /** While moving: the last moment the phone was still saying "running". */
+    val ranAt: Long? = null,
 )
 
 sealed interface DetectorEvent {
@@ -111,6 +113,8 @@ object TripDetector {
     const val HOP_MAX_ACC_M = 100f
     /** "Still" for less than this between two "running" is a kerb or a slip of the sensor: the same run. */
     const val RUN_PAUSE_MS = 60_000L
+    /** Stopping this soon after running is a runner's stop (the phone takes its time to say so). */
+    const val RUN_REST_MS = 3 * 60_000L
     /** A run seen at the stay this long after it began was still round the corner; later, it is another story. */
     const val RUN_NEAR_MS = 10 * 60_000L
     /** Nobody runs longer without the phone saying anything else: then it is stuck. */
@@ -123,7 +127,10 @@ object TripDetector {
     fun onActivity(s: DetectorState, e: ActivityEvent): DetectorState {
         if (!e.enter) return s
         val withLast = s.copy(lastActivity = e)
-        if (s.phase == Phase.MOVING) return withLast
+        if (s.phase == Phase.MOVING) {
+            val ran = e.activity == Activity.RUNNING || s.lastActivity?.activity == Activity.RUNNING
+            return if (ran) withLast.copy(ranAt = e.t) else withLast
+        }
         // Still again (pottering about at home, then sitting down): that motion was no departure.
         // A run is kept for a moment: the phone says "still" at every kerb, for seconds.
         if (e.activity == Activity.STILL) return withLast.copy(motionHintAt = null)
@@ -187,7 +194,7 @@ object TripDetector {
         }
         val disp = Geo.distanceM(trip.fromLat, trip.fromLon, last.lat, last.lon)
         val stay = StayAnchor(last.lat, last.lon, last.t, last.t, provisional = true)
-        val next = s.copy(phase = Phase.STAYING, stay = stay, trip = null, recent = emptyList(), motionHintAt = null)
+        val next = s.copy(phase = Phase.STAYING, stay = stay, trip = null, recent = emptyList(), motionHintAt = null, ranAt = null)
         val events = if (disp < MIN_DISPLACEMENT_M || last.t - trip.start < MIN_TRIP_MS) {
             listOf(DetectorEvent.Cancelled("silence_short"))
         } else {
@@ -236,7 +243,7 @@ object TripDetector {
         }
         val trip = OpenTrip(start, uncertaintyS, stay.lat, stay.lon, seenAt = lastSeen)
         return Step(
-            s.copy(phase = Phase.MOVING, trip = trip, recent = listOf(fix), motionHintAt = null, runSince = null),
+            s.copy(phase = Phase.MOVING, trip = trip, recent = listOf(fix), motionHintAt = null, runSince = null, ranAt = run?.let { fix.t }),
             listOf(DetectorEvent.Started(start, uncertaintyS)),
         )
     }
@@ -246,12 +253,14 @@ object TripDetector {
         val recent = (s.recent + fix).filter { fix.t - it.t <= RECENT_WINDOW_MS }
         val next = s.copy(recent = recent)
         val stay = trailingStay(recent, running = s.lastActivity?.activity == Activity.RUNNING) ?: return checkLimits(next, trip, fix)
-        val needed = if (knownPlaceAt(stay.lat, stay.lon)) DWELL_KNOWN_MS else DWELL_UNKNOWN_MS
+        // A runner who stops by a known place is having a rest more often than arriving: no sooner than anywhere else.
+        val ran = s.lastActivity?.activity == Activity.RUNNING || (s.ranAt != null && stay.since - s.ranAt <= RUN_REST_MS)
+        val needed = if (!ran && knownPlaceAt(stay.lat, stay.lon)) DWELL_KNOWN_MS else DWELL_UNKNOWN_MS
         if (stay.lastSeen - stay.since < needed) return checkLimits(next, trip, fix)
         val end = stay.since
         val disp = Geo.distanceM(trip.fromLat, trip.fromLon, stay.lat, stay.lon)
         val anchor = stay.copy(provisional = false)
-        val settled = next.copy(phase = Phase.STAYING, stay = anchor, trip = null, recent = emptyList(), motionHintAt = null)
+        val settled = next.copy(phase = Phase.STAYING, stay = anchor, trip = null, recent = emptyList(), motionHintAt = null, ranAt = null)
         val ev = when {
             end - trip.start < MIN_TRIP_MS -> DetectorEvent.Cancelled("short")
             // Back where it started: kept as a loop if it went far enough (the engine measures the path).

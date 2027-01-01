@@ -98,11 +98,15 @@ data class RunInfo(
     val fromS: Int,
     val durationS: Int,
     val distanceM: Int,
-    /** Seconds each whole kilometre took, in order; empty when two halves were joined. */
+    /** Seconds on the move each whole kilometre took, in order; empty when two halves were joined. */
     val splits: List<Int> = emptyList(),
     /** Fastest seconds over each of [es.makensi.hdyn.core.activity.Runs.DISTANCES] (metres) it was long enough for. */
     val best: Map<Int, Int> = emptyMap(),
-)
+    /** Seconds of [durationS] standing still (lights, a drink): the pace and [splits] leave them out, [best] does not. */
+    val pausedS: Int = 0,
+) {
+    val movingS: Int get() = (durationS - pausedS).coerceAtLeast(0)
+}
 
 @Serializable
 data class Trip(
@@ -146,7 +150,7 @@ data class Trip(
     /** For the log, no places: why this mode, and the legs (minutes, km, s without position, halts at stops/known). */
     fun shape(): String = "why=${reasons.joinToString("+")} legs=" + legs.take(20).joinToString(" ") {
         "${it.mode}:${it.durationS / 60}m/${it.distanceM / 1000}km" + if (it.isVehicle) "/gap${it.gapS}/${it.stopsNear}of${it.stopsKnown}" else ""
-    }
+    } + (run?.let { " run=${it.distanceM}m/${it.durationS}s/paused${it.pausedS}s" } ?: "")
 }
 
 @Serializable

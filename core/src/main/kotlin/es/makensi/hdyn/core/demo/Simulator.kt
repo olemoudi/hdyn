@@ -160,7 +160,8 @@ object Simulator {
         when (way) {
             Way.RUN_SHORT, Way.RUN_LONG -> {
                 out += ActIn(ActivityEvent(t + 30_000, Activity.RUNNING))
-                t = move(out, if (way == Way.RUN_SHORT) RUN_SHORT else RUN_LONG, t, 2.95 + r.nextGaussian() * 0.15, r)
+                t = move(out, if (way == Way.RUN_SHORT) RUN_SHORT else RUN_LONG, t, 2.95 + r.nextGaussian() * 0.15, r,
+                    stopEveryM = if (way == Way.RUN_LONG) 900.0 else 0.0, stopS = 40) // lights
             }
             Way.BIKE -> {
                 out += ActIn(ActivityEvent(t + 30_000, Activity.ON_BICYCLE))

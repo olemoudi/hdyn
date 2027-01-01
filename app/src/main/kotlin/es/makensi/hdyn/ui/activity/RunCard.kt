@@ -36,9 +36,13 @@ fun RunCard(r: Run) {
         HCard {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Figure(stringResource(R.string.run_distance), distance(r.info.distanceM), Modifier.weight(1f))
-                Figure(stringResource(R.string.run_time), minSec(r.info.durationS), Modifier.weight(1f))
+                Figure(stringResource(if (r.info.pausedS > 0) R.string.run_time_moving else R.string.run_time), minSec(r.info.movingS), Modifier.weight(1f))
                 Figure(stringResource(R.string.run_pace), minSec(r.paceS), Modifier.weight(1.4f))
             }
+            if (r.info.pausedS > 0) Text(
+                stringResource(R.string.run_paused, minSec(r.info.pausedS), minSec(r.info.durationS)),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             val splits = r.info.splits
             if (splits.isEmpty()) return@HCard
             Text(stringResource(R.string.run_splits), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = Spacing.s))

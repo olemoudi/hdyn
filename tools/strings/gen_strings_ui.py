@@ -94,6 +94,8 @@ S = [
 ("run_title", "Run", "Carrera"),
 ("run_distance", "Distance", "Distancia"),
 ("run_time", "Time", "Tiempo"),
+("run_time_moving", "Moving time", "En marcha"),
+("run_paused", "Stopped for %1$s, not counted in the pace. Total time: %2$s.", "Parado %1$s, sin contar en el ritmo. Tiempo total: %2$s."),
 ("run_pace", "Average min/km", "min/km de media"),
 ("run_splits", "Pace by kilometre", "Ritmo por kilómetro"),
 ("run_km", "Km %1$d", "Km %1$d"),

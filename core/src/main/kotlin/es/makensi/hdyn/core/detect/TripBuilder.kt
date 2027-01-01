@@ -56,6 +56,10 @@ object TripBuilder {
     const val RUN_MAX_MPS = 6.5
     /** Walking this long between two runs is catching one's breath. */
     const val RUN_BREAK_S = 180
+    /** Stretches of running with no longer walk between them add up to [MIN_RUN_S]: run, walk, run again. */
+    const val RUN_REST_S = 300
+    /** After a halt the phone takes this long to say "running" again. */
+    private const val RUN_RESUME_MS = 180_000L
 
     private enum class Label { STILL, WALK, RUN, BIKE, VEHICLE }
 
@@ -206,12 +210,16 @@ object TripBuilder {
             val gap = dt > GAP_MS
             val v = (if (gap) d else effective) / (dt / 1000.0)
             val act = activityAt(b.t, sorted)
+            // Said "still" at the kerb and already off again: what it was doing before, it does now.
+            val resumed = act == Activity.STILL && sorted.lastOrNull { it.enter && it.t <= b.t && it.activity != Activity.STILL }?.activity == Activity.RUNNING &&
+                b.t - sorted.last { it.enter && it.t <= b.t }.t <= RUN_RESUME_MS
             val label = when {
                 gap && v >= GAP_VEHICLE_MPS -> Label.VEHICLE
                 // A runner's step is often shorter than the fixes' doubt: the phone's word and the bare speed settle it.
                 !gap && act == Activity.RUNNING && d / (dt / 1000.0) in RUN_MIN_MPS..RUN_MAX_MPS -> Label.RUN
                 v < STILL_MPS -> Label.STILL
                 act == Activity.RUNNING && d / (dt / 1000.0) in (if (gap) RUN_MIN_MPS else 0.0)..RUN_MAX_MPS -> Label.RUN
+                resumed && !gap && v >= RUN_MIN_MPS && v <= RUN_MAX_MPS -> Label.RUN
                 act == Activity.IN_VEHICLE && v > 1.5 -> Label.VEHICLE
                 act == Activity.ON_BICYCLE && v > 1.5 -> Label.BIKE
                 v <= WALK_MAX_MPS -> Label.WALK
@@ -308,8 +316,19 @@ object TripBuilder {
         val segs = merge(input)
         val moving = activities.filter { it.enter && it.activity != Activity.STILL }.sortedBy { it.t }
         val onFoot = setOf(Activity.WALKING, Activity.RUNNING)
+        // Each group of stretches with short walks between them is judged as one run.
+        val notRun = ArrayList<Segment>()
+        var g = 0
+        while (g < segs.size) {
+            if (segs[g].label != Label.RUN) { g++; continue }
+            val group = arrayListOf(segs[g])
+            while (g + 2 < segs.size && segs[g + 1].label == Label.WALK && segs[g + 1].durS <= RUN_REST_S && segs[g + 2].label == Label.RUN) { g += 2; group += segs[g] }
+            val s = group.sumOf { it.durS }
+            if (s < MIN_RUN_S || group.sumOf { x -> x.intervals.sumOf { it.distM } } / s < RUN_MIN_MPS) notRun += group
+            g++
+        }
         for ((i, s) in segs.withIndex()) when (s.label) {
-            Label.RUN -> if (s.durS < MIN_RUN_S || s.mps < RUN_MIN_MPS) s.label = Label.WALK
+            Label.RUN -> if (s in notRun) s.label = Label.WALK
             Label.WALK -> {
                 // Next to a ride it may be the ride, crawling.
                 val byRide = segs.getOrNull(i - 1)?.label == Label.VEHICLE || segs.getOrNull(i + 1)?.label == Label.VEHICLE

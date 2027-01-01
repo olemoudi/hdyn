@@ -93,6 +93,8 @@
     <string name="run_title">Carrera</string>
     <string name="run_distance">Distancia</string>
     <string name="run_time">Tiempo</string>
+    <string name="run_time_moving">En marcha</string>
+    <string name="run_paused">Parado %1$s, sin contar en el ritmo. Tiempo total: %2$s.</string>
     <string name="run_pace">min/km de media</string>
     <string name="run_splits">Ritmo por kilómetro</string>
     <string name="run_km">Km %1$d</string>

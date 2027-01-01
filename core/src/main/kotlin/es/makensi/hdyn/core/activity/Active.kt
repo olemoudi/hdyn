@@ -85,14 +85,14 @@ object Active {
             when {
                 byUser && t.modeByUser == Mode.WALK -> { s.walkM += t.distanceM; s.activeS += t.durationS }
                 byUser && t.modeByUser == Mode.BIKE -> { s.bikeM += t.distanceM; s.activeS += t.durationS }
-                byUser && run != null -> { s.runM += run.info.distanceM; s.runS += run.info.durationS; s.activeS += run.info.durationS }
+                byUser && run != null -> { s.runM += run.info.distanceM; s.runS += run.info.movingS; s.activeS += run.info.movingS }
                 else -> {
                     val inRun = run?.info?.let { it.fromS..it.fromS + it.durationS }
                     val walked = legs(Mode.WALK).filter { inRun == null || (it.fromS + it.toS) / 2 !in inRun } + if (run == null) legs(Mode.RUN) else emptyList()
                     s.walkM += walked.sumOf { it.distanceM } * scale
                     s.bikeM += legs(Mode.BIKE).sumOf { it.distanceM } * scale
                     s.activeS += (walked + legs(Mode.BIKE)).sumOf { it.durationS }
-                    if (run != null) { s.runM += run.info.distanceM; s.runS += run.info.durationS; s.activeS += run.info.durationS }
+                    if (run != null) { s.runM += run.info.distanceM; s.runS += run.info.movingS; s.activeS += run.info.movingS }
                 }
             }
         }

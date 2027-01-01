@@ -145,7 +145,7 @@ fun ActivityScreen(nav: Nav) {
         } else {
             item(key = "runs-sum") {
                 val m = runs.sumOf { it.info.distanceM.toLong() }
-                val s = runs.sumOf { it.info.durationS.toLong() }
+                val s = runs.sumOf { it.info.movingS.toLong() }
                 Text(
                     pluralStringResource(R.plurals.act_runs_sum, runs.size, runs.size, distance(m.toInt()), pace((s * 1000 / m).toInt())),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -266,7 +266,7 @@ private fun RunRow(r: Run, onClick: () -> Unit) {
             Text(distance(r.info.distanceM), style = MaterialTheme.typography.bodyLarge)
             Text(tripDay(r.trip.start) + " · " + pace(r.paceS), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(minSec(r.info.durationS), style = Numeric)
+        Text(minSec(r.info.movingS), style = Numeric)
     }
 }
 

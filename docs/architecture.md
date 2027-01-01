@@ -78,7 +78,13 @@ Sitting in the car before leaving is no wait for a bus (nobody walked to it), an
 ride unless the phone said "walking" (`CarTripTest`, from a real log). The user's corrections are logged with the legs. Gaps must be ≥ 10 % of the ride.
 OSM stop tiles are asked for only where the phone halts, not all along a motorway.
 **Runs**: what the phone called running, or a pace ≥ 2.3 m/s held on foot, for ≥ 5 min; not next to a ride (it may be the
-ride, crawling). Up to 3 min of walking between two runs is part of the run. A run's numbers (`Trip.run`: length, time,
+ride, crawling). Up to 3 min of walking between two runs is part of the run. Stretches with ≤ 5 min of walking between them add up
+to those 5 min (run, walk, run). After a halt the phone says "still" for a while longer: a running pace within 3 min of it is running.
+**Halts in a run** (lights, a drink; `RunPausesTest`): found on the raw fixes (within 15 m, or their doubt, at < 0.75 m/s), gathered into one
+spot so trembling adds no metres, and timed from the fixes around them at the runner's speed. `RunInfo.pausedS` is out of the pace, the
+splits and the active time; **fastest times keep it**: a record is by the clock on the wall. Walking is not a halt. With Wi-Fi/cell only
+(GPS budget spent) halts under ~1 min are not seen. A runner's stop ends the trip after 5 min, also by a known place, and two
+runs < 12 min apart at the same spot are joined wherever it is, the rest counting as a halt. A run's numbers (`Trip.run`: length, time,
 kilometre splits, fastest 1/5/10 km, half, marathon) are measured on the raw fixes when the trip ends (`activity/Runs`),
 because the kept track is simplified by shape and no longer knows the pace. The departure is dated by a guess, so the way
 to the first fix is timed at the pace of the first minutes; blind for > 5 min, or named a run by the user, it has only

@@ -42,6 +42,8 @@ object KnowledgeOps {
     private fun shouldMerge(k: Knowledge, prev: Trip, next: Trip): Boolean {
         if (next.start - prev.end !in 0..MERGE_GAP_MS) return false
         if (Geo.distanceM(prev.toLat, prev.toLon, next.fromLat, next.fromLon) > MERGE_NEAR_M) return false
+        // A run stopped for a while and gone on with is one run, wherever it stopped.
+        if (prev.effectiveMode == Mode.RUN && next.mode == Mode.RUN) return true
         val stopPlace = k.places.firstOrNull { it.id == prev.toPlace }
         return stopPlace == null || (!stopPlace.anchor && stopPlace.visits <= 1)
     }
@@ -66,7 +68,9 @@ object KnowledgeOps {
         // An errand is reached on foot (or bike): a walk next to the stop. Vehicle on both sides is a jam, a
         // red light or a platform — a place of passage, never suggested as a place.
         val onFoot = setOf(Mode.WALK, Mode.RUN, Mode.BIKE)
-        val visit = a.legs.lastOrNull()?.mode in onFoot || b.legs.firstOrNull()?.mode in onFoot
+        val ends = listOf(a.legs.lastOrNull()?.mode, b.legs.firstOrNull()?.mode)
+        // Nor is a runner's rest an errand.
+        val visit = ends.any { it in onFoot } && ends.any { it != Mode.RUN }
         val stop = Stop(a.toLat, a.toLon, gapFrom, offset - gapFrom, visit)
         return a.copy(
             end = b.end, toLat = b.toLat, toLon = b.toLon, toPlace = null,

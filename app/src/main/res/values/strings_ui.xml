@@ -93,6 +93,8 @@
     <string name="run_title">Run</string>
     <string name="run_distance">Distance</string>
     <string name="run_time">Time</string>
+    <string name="run_time_moving">Moving time</string>
+    <string name="run_paused">Stopped for %1$s, not counted in the pace. Total time: %2$s.</string>
     <string name="run_pace">Average min/km</string>
     <string name="run_splits">Pace by kilometre</string>
     <string name="run_km">Km %1$d</string>
